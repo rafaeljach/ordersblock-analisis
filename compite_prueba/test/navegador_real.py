@@ -1,0 +1,97 @@
+# Prueba en navegador con DINERO=real: panel pone la billetera, una persona crea cuenta, deposita, practica con un bot,
+# pide un retiro y el panel lo paga. Celular 390x844.
+import asyncio, os, subprocess, time
+from playwright.async_api import async_playwright
+OUT = '/home/claude/compite_prueba/test/capturas'; os.makedirs(OUT, exist_ok=True)
+fallas = []
+def chk(n, c):
+    print(('ok   ' if c else 'FALLA ') + n)
+    if not c: fallas.append(n)
+DEST = '0x' + 'ab' * 20
+async def main():
+    data = '/tmp/cyg_nav_real.json'
+    for f in os.listdir('/tmp'):
+        if f.startswith('cyg_nav_real.json'): os.remove('/tmp/' + f)
+    srv = subprocess.Popen(['node', 'test/lanzar_real.js'], cwd='/home/claude/compite_prueba', env=dict(os.environ, PORT='8198', DATA=data), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    time.sleep(1.2)
+    url = 'http://127.0.0.1:8198/'
+    try:
+        async with async_playwright() as p:
+            b = await p.chromium.launch()
+            errores = []
+            ad = await (await b.new_context(viewport={'width': 1280, 'height': 900})).new_page()
+            ad.on('pageerror', lambda e: errores.append('panel: ' + str(e)))
+            ad.on('dialog', lambda d: asyncio.ensure_future(d.accept('0x' + 'ee' * 32) if d.type == 'prompt' else d.accept()))
+            await ad.goto(url + '#admin'); await ad.fill('#akey', 'clave-nav'); await ad.click('#bAdm'); await ad.wait_for_selector('#admTodo:not(.hide)', timeout=5000)
+            chk('panel: el cajero está cerrado sin billetera', 'Sin billetera de depósitos' in await ad.inner_text('#aBilInfo'))
+            await ad.fill('#aBil', DEST); await ad.click('#fBilAdm button'); await ad.wait_for_timeout(800)
+            chk('panel: billetera de depósitos guardada', DEST in await ad.inner_text('#aBilInfo'))
+            chk('panel: sin botón +50 con dinero real', await ad.locator('[data-recargar]').count() == 0)
+            c = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
+            pg = await c.new_page()
+            pg.on('pageerror', lambda e: errores.append('ana: ' + str(e)))
+            pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+            await pg.goto(url); await pg.wait_for_timeout(800)
+            chk('registro: antes de entrar ya dice dinero real (no "ficticio")', 'Dinero real' in await pg.inner_text('#hdr') and 'ficticio' not in await pg.inner_text('#franja'))
+            chk('registro: muestra cómo recuperar la contraseña (soporte)', 'CaribbeanCBS' in await pg.inner_text('#vRegistro'))
+            await pg.fill('#alias', 'Ana'); await pg.select_option('#pais', 'CO'); await pg.check('#mayor')
+            await pg.fill('#rCorreo', 'ana@prueba.co'); await pg.fill('#rClave', 'clave-segura-ana')
+            await pg.click('#fReg button[type=submit]'); await pg.wait_for_selector('#vLobby:not(.hide)', timeout=5000); await pg.wait_for_timeout(1500)
+            chk('sala: empieza en 0.00 USD', '0.00 USD' in await pg.inner_text('#saldo'))
+            chk('sala: la franja habla de dinero real, no de prueba', 'Juega solo lo que estés dispuesto a perder' in await pg.inner_text('#franja'))
+            chk('sala: práctica deshabilitada sin saldo', await pg.is_disabled('#bPracticar'))
+            chk('sala: dice cuánto saldo necesita para practicar', '5 USD' in await pg.inner_text('#practicaInfo'))
+            await pg.click('#bBuscar'); await pg.wait_for_timeout(600)
+            chk('sala: sin saldo no busca y lo explica', 'deposita en el cajero' in await pg.inner_text('#lobErr'))
+            await pg.fill('#depMonto', '10'); await pg.click('#fDep button'); await pg.wait_for_timeout(900)
+            ins = await pg.inner_text('#depInst')
+            chk('cajero: instrucciones con monto exacto, red Polygon y dirección', 'EXACTAMENTE 10.' in ins and 'Polygon' in ins and DEST in ins)
+            await pg.screenshot(path=OUT + '/real_1_deposito.png', full_page=True)
+            monto = float(ins.split('EXACTAMENTE ')[1].split()[0])
+            h = '0x' + '0' * 52 + format(round(monto * 1e6), '012x')
+            await pg.fill('#depHash', h); await pg.click('#fHash button'); await pg.wait_for_timeout(1200)
+            chk('cajero: depósito acreditado', 'Depósito acreditado' in await pg.inner_text('#depMsg'))
+            await pg.wait_for_timeout(1500)
+            chk('sala: el saldo ya es el depósito', ('%.2f USD' % monto) in await pg.inner_text('#saldo'))
+            chk('sala: práctica habilitada', not await pg.is_disabled('#bPracticar'))
+            chk('cajero: historial con el depósito', 'acreditado' in await pg.inner_text('#cjHist'))
+            await pg.click('#bPracticar'); await pg.wait_for_timeout(800)
+            chk('práctica: buscando rival para practicar', 'practicar' in await pg.inner_text('#cola'))
+            await pg.wait_for_selector('#vPartida:not(.hide)', timeout=25000); await pg.wait_for_timeout(1500)
+            chk('práctica: juega contra un bot marcado', '(bot)' in await pg.inner_text('#marcador'))
+            await pg.screenshot(path=OUT + '/real_2_practica.png', full_page=True)
+            await pg.click('#bVolver'); await pg.wait_for_timeout(800)
+            chk('práctica: no le cobró nada', ('%.2f USD' % monto) in await pg.inner_text('#saldo'))
+            chk('mis partidas: la marca como práctica', 'práctica' in await pg.inner_text('#misPartidas'))
+            await pg.fill('#bilDir', '0x' + 'a1' * 20); await pg.click('#fBil button'); await pg.wait_for_timeout(700)
+            await pg.fill('#retMonto', '2'); await pg.click('#fRet button'); await pg.wait_for_timeout(700)
+            chk('retiro: pide los datos antes del primero', 'completa tus datos' in await pg.inner_text('#retMsg'))
+            await pg.fill('#kNombre', 'Ana María Pérez'); await pg.select_option('#kTipo', 'CC'); await pg.fill('#kDoc', '1234567'); await pg.select_option('#kPais', 'CO')
+            await pg.click('#fKyc button'); await pg.wait_for_timeout(800)
+            chk('retiro: datos guardados y el formulario se oculta', await pg.is_hidden('#fKyc'))
+            await pg.fill('#retMonto', '2'); await pg.click('#fRet button'); await pg.wait_for_timeout(900)
+            chk('retiro: pedido, recibe 1.60', '1.60 USD' in await pg.inner_text('#retMsg'))
+            await pg.screenshot(path=OUT + '/real_3_retiro.png', full_page=True)
+            await ad.wait_for_timeout(5500)
+            chk('panel: ve el retiro por pagar con los datos', 'Ana María Pérez' in await ad.inner_text('#aRet') and '1.60' in await ad.inner_text('#aRet'))
+            await ad.click('[data-pagar]'); await ad.wait_for_timeout(1500)
+            chk('panel: retiro pagado (sale de la lista)', 'Ninguno' in await ad.inner_text('#aRet'))
+            await ad.screenshot(path=OUT + '/real_4_panel.png', full_page=True)
+            chk('panel: el libro cuadra', 'Cuadra' in await ad.inner_text('#kpis'))
+            await pg.wait_for_timeout(21000)
+            chk('cajero: el jugador ve el retiro pagado con su hash', 'pagado' in await pg.inner_text('#cjHist'))
+            # entrar desde otro teléfono con correo y contraseña
+            pg2 = await (await b.new_context(viewport={'width': 390, 'height': 844})).new_page()
+            await pg2.goto(url); await pg2.fill('#eCorreo', 'ana@prueba.co'); await pg2.fill('#eClave', 'clave-segura-ana'); await pg2.click('#fEnt button')
+            await pg2.wait_for_selector('#vLobby:not(.hide), #vPartida:not(.hide)', timeout=5000); await pg2.wait_for_timeout(1500)
+            if await pg2.is_visible('#vPartida'): await pg2.click('#bVolver'); await pg2.wait_for_timeout(500)   # su práctica sigue en curso: se abre sola
+            chk('otro teléfono: entra con correo y contraseña y ve su saldo', ('%.2f USD' % (monto - 2)) in await pg2.inner_text('#saldo'))
+            chk('sin errores de la página', not errores)
+            if errores: print(errores[:5])
+            await b.close()
+    finally:
+        srv.terminate()
+        try: print(srv.communicate(timeout=3)[0][-1500:])
+        except Exception: pass
+    print('navegador real: ' + ('BIEN' if not fallas else 'MAL ' + str(len(fallas))))
+asyncio.run(main())

@@ -31,7 +31,7 @@ function pedir(port, ruta, cuerpo, tok) {
   const bots = [];
   const paises = ['CO', 'CO', 'VE', 'US', 'CO', 'EC', 'VE', 'MX'];
   for (let i = 0; i < N; i++) {
-    const r = await new Promise(ok => { const d = JSON.stringify({ alias: 'bot' + i, pais: paises[i % paises.length], mayor18: true }); const q = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/api/registro', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.' + i } }, res => { let s = ''; res.on('data', x => s += x); res.on('end', () => ok(JSON.parse(s))); }); q.end(d); });
+    const r = await new Promise(ok => { const d = JSON.stringify({ alias: 'bot' + i, pais: paises[i % paises.length], mayor18: true, email: 'carga' + i + '@prueba.co', clave: 'clave-segura-1' }); const q = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/api/registro', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.' + i } }, res => { let s = ''; res.on('data', x => s += x); res.on('end', () => ok(JSON.parse(s))); }); q.end(d); });
     bots.push({ i, tok: r.token, estado: null, sse: null, conectado: true, flojo: i % 5 === 4 });
   }
   async function conectar(b) {

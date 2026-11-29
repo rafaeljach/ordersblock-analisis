@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compite y gana · prueba</title>
+<title>Compite y gana</title>
 <style>
 /* VOICE: sala de competencia rápida, clara, sin ruido de casino
    IDEA: un tablero de marcador junto a un gráfico de mesa de operaciones
@@ -64,34 +64,76 @@ td.n,th.n{text-align:right}
 </head>
 <body>
 <header><h1>Compite y gana</h1><div class="row" style="flex:0 1 auto;gap:10px"><span class="dim" id="hdr">Prueba · dinero ficticio</span><button id="bSonido" class="chip" style="flex:0 0 auto" aria-pressed="true">Sonido: sí</button></div></header>
-<div class="fija">Gana el que más crece en la partida. También puedes perder tu inscripción. Esta es una prueba: el saldo es ficticio y no tiene valor.</div>
+<div class="fija" id="franja">Gana el que más crece en la partida. También puedes perder tu inscripción. Esta es una prueba: el saldo es ficticio y no tiene valor.</div>
 <main>
-  <section id="vRegistro" class="card hide" style="max-width:460px">
-    <h2>Entrar a la prueba</h2>
+  <section id="vRegistro" class="hide" style="max-width:460px">
+   <div class="card">
+    <h2>Ya tengo cuenta</h2>
+    <form id="fEnt">
+      <label for="eCorreo">Correo</label><input id="eCorreo" type="email" autocomplete="email" required>
+      <label for="eClave">Contraseña</label><input id="eClave" type="password" autocomplete="current-password" required>
+      <p id="entErr" class="neg" aria-live="polite"></p>
+      <p class="dim" style="font-size:13px">¿Olvidaste tu contraseña? Escribe a soporte por <a href="https://t.me/CaribbeanCBS" target="_blank" rel="noopener">Telegram @CaribbeanCBS</a>: verificamos que eres tú y te damos una temporal.</p>
+      <button class="big buy" type="submit">Entrar</button>
+    </form>
+   </div>
+   <div class="card">
+    <h2>Crear cuenta</h2>
     <form id="fReg">
       <label for="alias">Alias público (3 a 16 letras o números)</label>
       <input id="alias" autocomplete="off" maxlength="16" required>
       <label for="pais">País donde vives</label>
       <select id="pais" required><option value="">Elige…</option><option value="CO">Colombia</option><option value="VE">Venezuela</option><option value="EC">Ecuador</option><option value="PE">Perú</option><option value="MX">México</option><option value="AR">Argentina</option><option value="CL">Chile</option><option value="PA">Panamá</option><option value="US">Estados Unidos</option><option value="ES">España</option><option value="OTRO">Otro</option></select>
+      <label for="rCorreo">Correo (con él entras desde otro teléfono)</label><input id="rCorreo" type="email" autocomplete="email" required>
+      <label for="rClave">Contraseña (mínimo 8 caracteres)</label><input id="rClave" type="password" autocomplete="new-password" minlength="8" required>
       <label class="row" style="color:var(--ink)"><input type="checkbox" id="mayor" style="width:auto;flex:0 0 auto"> <span>Declaro que soy mayor de 18 años</span></label>
       <p id="regErr" class="neg" aria-live="polite"></p>
-      <button class="big buy" type="submit">Entrar</button>
+      <button class="big buy" type="submit">Crear cuenta</button>
     </form>
+   </div>
   </section>
 
   <section id="vLobby" class="hide">
     <div class="card">
-      <div class="row"><div><div class="dim">Saldo de prueba</div><div class="reloj num" id="saldo">—</div></div>
-        <div><div class="dim">Hoy</div><div id="hoy" class="num">—</div></div></div>
+      <div id="sinClave" class="aviso hide" style="margin-bottom:8px">Tu cuenta de la prueba no tiene correo ni contraseña. Ponlos para no perderla:
+        <form id="fClave" class="row" style="margin-top:6px"><input id="cCorreo" type="email" placeholder="Correo" autocomplete="email" required><input id="cClave" type="password" placeholder="Contraseña (8 o más)" autocomplete="new-password" minlength="8" required><button class="buy" style="flex:0 0 auto">Guardar</button></form><p id="claveErr" class="neg"></p></div>
+      <div class="row"><div><div class="dim" id="saldoEt">Saldo disponible</div><div class="reloj num" id="saldo">—</div></div>
+        <div><div class="dim">Hoy</div><div id="hoy" class="num" style="white-space:pre-line">—</div></div></div>
       <p class="dim" id="cola"></p>
-      <div class="row"><button class="big buy" id="bBuscar">Buscar partida · 5 USD de prueba</button><button id="bCancelar" class="hide">Dejar de esperar</button></div>
+      <div class="row"><button class="big buy" id="bBuscar">Buscar partida · 5 USD</button><button id="bCancelar" class="hide">Dejar de esperar</button></div>
+      <div class="row" style="margin-top:8px"><button class="big" id="bPracticar">Practicar con bots · gratis</button></div>
+      <p class="dim" id="practicaInfo" style="font-size:13px"></p>
       <p id="lobErr" class="neg" aria-live="polite"></p>
-      <p class="dim">Partidas de <span id="dur">30</span> minutos entre 2 o 3 personas. Todos arrancan con 1.000 USD ficticios. Gana quien más haga crecer su saldo en %.</p>
-      <p class="dim" id="avisoBot">Si esperas solo más de <span id="espBot">15</span> segundos, juegas contra uno de nuestros bots de práctica; siempre aparece marcado "(bot)".</p>
+      <p class="dim">Partidas de <span id="dur">30</span> minutos entre 2 o 3 personas. Todos arrancan con 1.000 USD ficticios dentro de la partida. Gana quien más haga crecer su saldo en %.</p>
+      <p class="dim" id="avisoBot">En la sala con dinero solo juegan personas. En la práctica, si esperas solo más de <span id="espBot">15</span> segundos, juegas contra uno de nuestros bots; siempre aparece marcado "(bot)". La práctica no cobra inscripción ni paga premio.</p>
       <p class="dim">Si te desconectas más de <span id="descMin">5 minutos</span>, nuestro algoritmo analizará y operará por ti. Si ganas así, se descuenta el 50 % de tu ganancia.</p>
     </div>
+    <div class="card" id="cardCajero"><h2>Cajero · Polygon</h2>
+      <p class="dim" style="font-size:13px">Billetera de Compite y gana, aparte de la de OrdersBlock: lo que deposites aquí no se convierte en créditos de OrdersBlock. ¿Problemas con un depósito, un retiro o tu contraseña? Soporte: <a href="https://t.me/CaribbeanCBS" target="_blank" rel="noopener">Telegram @CaribbeanCBS</a>.</p>
+      <div id="cjSin" class="dim hide">Los depósitos todavía no están habilitados.</div>
+      <div id="cjCon">
+        <h3 style="margin:8px 0 4px">Depositar</h3>
+        <form id="fDep" class="row"><input id="depMonto" type="number" min="1" max="2000" step="1" inputmode="numeric" placeholder="Monto en USD (entero)" required><button class="buy" style="flex:0 0 auto">Pedir depósito</button></form>
+        <div id="depInst" class="aviso hide" style="margin-top:8px"></div>
+        <form id="fHash" class="row" style="margin-top:8px"><input id="depHash" placeholder="Pega aquí el hash de la transacción (0x…)" autocomplete="off" spellcheck="false"><button class="buy" style="flex:0 0 auto">Confirmar</button></form>
+        <p id="depMsg" class="dim" aria-live="polite"></p>
+        <h3 style="margin:12px 0 4px">Retirar</h3>
+        <form id="fBil" class="row"><input id="bilDir" placeholder="Tu billetera de Polygon (0x…)" autocomplete="off" spellcheck="false"><button style="flex:0 0 auto">Guardar billetera</button></form>
+        <form id="fKyc" class="hide" style="margin-top:8px"><div class="dim" style="font-size:13px">Antes del primer retiro: tus datos (no se muestran a nadie más)</div>
+          <input id="kNombre" placeholder="Nombre y apellido" autocomplete="name">
+          <div class="row"><select id="kTipo"><option value="">Documento…</option><option value="CC">Cédula de ciudadanía</option><option value="CE">Cédula de extranjería</option><option value="CI">Cédula de identidad</option><option value="DNI">DNI</option><option value="PASAPORTE">Pasaporte</option><option value="OTRO">Otro</option></select><input id="kDoc" placeholder="Número"></div>
+          <select id="kPais"><option value="">País donde vives…</option><option value="CO">Colombia</option><option value="VE">Venezuela</option><option value="EC">Ecuador</option><option value="PE">Perú</option><option value="MX">México</option><option value="AR">Argentina</option><option value="CL">Chile</option><option value="PA">Panamá</option><option value="US">Estados Unidos</option><option value="ES">España</option><option value="OTRO">Otro</option></select>
+          <button style="margin-top:6px">Guardar mis datos</button></form>
+        <form id="fRet" class="row" style="margin-top:8px"><input id="retMonto" type="number" min="0.5" step="0.01" inputmode="decimal" placeholder="Monto a retirar (USD)"><button class="buy" style="flex:0 0 auto">Retirar</button></form>
+        <p class="dim" id="retInfo" style="font-size:13px"></p>
+        <p id="retMsg" class="dim" aria-live="polite"></p>
+        <div id="cjHist" class="dim" style="font-size:13px"></div>
+      </div>
+      <details style="margin-top:10px"><summary class="dim">Cambiar mi contraseña</summary>
+        <form id="fCambio" style="margin-top:6px"><input id="cActual" type="password" placeholder="Contraseña actual (o la temporal)" autocomplete="current-password"><input id="cNueva" type="password" placeholder="Contraseña nueva (8 o más)" autocomplete="new-password" minlength="8"><button style="margin-top:6px">Cambiar</button><p id="cambioMsg" class="dim" aria-live="polite"></p></form></details>
+    </div>
     <div class="card"><h2>Mis partidas</h2><div id="misPartidas" class="dim">Aún no tienes partidas.</div></div>
-    <div class="card"><h2>Ranking</h2><div class="scroll"><table><thead><tr><th>Alias</th><th class="n">Ganadas</th><th class="n">Jugadas</th><th class="n">Neto USD</th><th class="n">Mejor %</th></tr></thead><tbody id="rank"></tbody></table></div></div>
+    <div class="card"><h2>Ranking</h2><div class="scroll"><table><thead><tr><th>Alias</th><th class="n">Ganadas</th><th class="n">Jugadas</th><th class="n">Mejor %</th></tr></thead><tbody id="rank"></tbody></table></div></div>
   </section>
 
   <section id="vPartida" class="hide">
@@ -128,7 +170,7 @@ td.n,th.n{text-align:right}
 
   <section id="vAdmin" class="hide">
     <div class="card">
-      <h2>Panel de control de la prueba</h2>
+      <h2>Panel de control de Compite y gana</h2>
       <form id="fAdm" class="row"><input id="akey" type="password" placeholder="Clave de administrador" autocomplete="off"><button id="bAdm" class="buy" style="flex:0 0 auto">Entrar</button></form>
       <p class="dim" id="admEstado" aria-live="polite"></p>
     </div>
@@ -144,6 +186,13 @@ td.n,th.n{text-align:right}
         <p class="dim">Cerrar la sala vacía la espera; las partidas en curso terminan normal. Apagar los bots no corta sus partidas en curso. Suspender a alguien le impide buscar y abrir operaciones; sí puede cerrar las que tiene abiertas.</p>
       </div>
       <div class="kpis" id="kpis"></div>
+      <div class="card"><h2>Cajero</h2>
+        <form id="fBilAdm" class="row"><input id="aBil" placeholder="Billetera de depósitos de Compite y gana (Polygon 0x…)" autocomplete="off" spellcheck="false"><button style="flex:0 0 auto">Guardar</button></form>
+        <p class="dim" id="aBilInfo" style="font-size:13px"></p>
+        <h3>Retiros por pagar</h3><div class="scroll"><table><thead><tr><th>Hora</th><th>Alias</th><th>Datos</th><th class="n">Monto</th><th class="n">Enviar</th><th>A la billetera</th><th></th></tr></thead><tbody id="aRet"></tbody></table></div>
+        <h3>Depósitos en revisión</h3><p class="dim" style="font-size:13px">Llegó dinero que no coincide con ningún depósito pedido (otro monto, pedido después de enviar u otra dirección). Antes de acreditar, revisa en Polygonscan quién lo envió: "Acreditar" se lo da a quien pegó el hash.</p><div class="scroll"><table><thead><tr><th>Hora</th><th>Alias</th><th class="n">Llegó</th><th>Desde</th><th>Hash</th><th></th></tr></thead><tbody id="aRev"></tbody></table></div>
+        <h3>Últimos depósitos</h3><div class="scroll"><table><thead><tr><th>Hora</th><th>Alias</th><th class="n">Monto</th><th>Hash</th></tr></thead><tbody id="aDep"></tbody></table></div>
+      </div>
       <div class="card"><h2>Partidas en curso</h2><div class="scroll"><table><thead><tr><th>Activo</th><th>Jugadores</th><th class="n">Queda</th><th></th></tr></thead><tbody id="aVivas"></tbody></table></div></div>
       <div class="card"><h2>Personas</h2><input id="aBuscar" placeholder="Buscar alias" autocomplete="off" style="margin-bottom:8px">
         <div class="scroll"><table><thead><tr><th>Alias</th><th>País</th><th class="n">Saldo</th><th class="n">Jugadas</th><th class="n">Ganadas</th><th class="n">Neto</th><th></th><th></th></tr></thead><tbody id="aUsuarios"></tbody></table></div></div>
@@ -301,18 +350,25 @@ function mostrar() {
 function pintar() {
   if (!est) return;
   const u = est.usuario;
-  $('hdr').textContent = u.alias + ' · prueba';
+  const real = est.dinero === 'real';
+  $('hdr').textContent = u.alias + (real ? '' : ' · prueba');
+  $('franja').textContent = real ? 'Gana el que más crece en la partida. También puedes perder tu inscripción de 5 USD. Juega solo lo que estés dispuesto a perder.' : 'Gana el que más crece en la partida. También puedes perder tu inscripción. Esta es una prueba: el saldo es ficticio y no tiene valor.';
+  $('saldoEt').textContent = real ? 'Saldo disponible' : 'Saldo de prueba';
   $('saldo').textContent = usd(u.disponible);
-  $('hoy').textContent = u.hoy.partidas + ' de 100 partidas';
+  $('hoy').textContent = u.hoy.partidas + ' de 100 partidas\n' + (u.hoy.practicas || 0) + ' de 100 prácticas';
+  $('bBuscar').textContent = 'Buscar partida · 5 USD' + (real ? '' : ' de prueba');
+  $('bPracticar').disabled = !u.puedePracticar;
+  $('practicaInfo').textContent = u.puedePracticar ? 'La práctica es gratis y no da premio. Prácticas terminadas: ' + u.statsP.jugadas + ' · ganadas: ' + u.statsP.ganadas + '.' : 'Para practicar necesitas tener al menos ' + u.minPractica + ' USD de saldo disponible.';
+  $('sinClave').classList.toggle('hide', !u.sinClave);
   $('dur').textContent = est.duracionMin;
   if (est.esperaBotS) $('espBot').textContent = est.esperaBotS;
   $('avisoBot').classList.toggle('hide', !est.esperaBotS);
-  $('cola').textContent = u.enCola ? 'Buscando rival… (' + est.cola + ' esperando)' : est.cola ? est.cola + ' persona(s) esperando partida' : '';
+  $('cola').textContent = u.enCola ? (u.enColaSala ? 'Buscando rival para la partida con dinero…' : '') + (u.enColaSala && u.enColaPractica ? ' · ' : '') + (u.enColaPractica ? 'Buscando rival para practicar…' : '') + ' (' + est.cola + ' esperando)' : est.cola ? est.cola + ' persona(s) esperando partida' : '';
   $('cola').classList.toggle('pulse', !!u.enCola);
   $('bCancelar').classList.toggle('hide', !u.enCola);
   $('mAdv').classList.toggle('hide', !u.hoy.advertencia);
   { const sg = est.duracionMin * 10, m = Math.floor(sg / 60), x = sg % 60; $('descMin').textContent = m === 0 ? x + ' segundos' : m + (m === 1 ? ' minuto' : ' minutos') + (x ? ' y ' + x + ' segundos' : ''); }
-  const etiqueta = p => p.estado === 'en_curso' ? 'en curso' : p.estado === 'anulada' ? 'anulada · inscripción devuelta' : 'terminada';
+  const etiqueta = p => (p.modo === 'practica' ? 'práctica · ' : '') + (p.estado === 'en_curso' ? 'en curso' : p.estado === 'anulada' ? (p.modo === 'practica' ? 'anulada' : 'anulada · inscripción devuelta') : 'terminada');
   setHTML($('misPartidas'), est.partidas.length ? est.partidas.map(p => '<div class="row" style="margin:6px 0"><span>' + esc(NOMBRE[p.activo]) + ' · ' + etiqueta(p) + '</span>' + (p.estado === 'anulada' ? '' : '<button data-pid="' + esc(p.id) + '">' + (p.estado === 'en_curso' ? 'Entrar' : 'Ver') + '</button>') + '</div>').join('') : 'Aún no tienes partidas.');
   // Una partida nueva se abre sola solo si estás en la sala; si ya juegas otra, se avisa sin cambiar de pantalla.
   for (const p of est.partidas) if (p.estado === 'en_curso' && !vistos.has(p.id)) {
@@ -392,10 +448,10 @@ pintarSonido();
 function resultado(p) {
   $('mRes').classList.remove('hide');
   const yo = p.jugadores.find(j => j.yo), r = p.resultado;
-  const gane = yo.pago > 0 && r.ganador && r.orden[0] && r.orden[0].alias === yo.alias;
+  const gane = (p.modo === 'practica' || yo.pago > 0) && r.ganador && r.orden[0] && r.orden[0].alias === yo.alias;
   $('resT').textContent = r.caso === 'nadie_opero' ? 'Nadie operó' : gane ? 'Ganaste' : 'Perdiste esta partida';
   if (sonido) { if (gane) { tonos([523, 659, 784, 1047]); setTimeout(() => decir('Congratulations!'), 700); } else { tonos([392, 330, 262]); setTimeout(() => decir('You lost'), 550); } }
-  $('resP').textContent = 'Recibes ' + usd(yo.pago || 0) + ' de prueba.' + (r.caso.includes('todos_negativos') ? ' Todos terminaron en negativo: el premio baja.' : '') + (r.caso.includes('algoritmo') && gane ? ' Ganó nuestro algoritmo por ti: se descuenta el 50 % de la ganancia.' : '');
+  $('resP').textContent = (p.modo === 'practica' ? 'Práctica: no hay premio ni se cobró inscripción.' : 'Recibes ' + usd(yo.pago || 0) + (est && est.dinero === 'real' ? '.' : ' de prueba.')) + (p.modo !== 'practica' && r.caso.includes('todos_negativos') ? ' Todos terminaron en negativo: el premio baja.' : '') + (r.caso.includes('algoritmo') && gane ? ' Ganó nuestro algoritmo por ti: se descuenta el 50 % de la ganancia.' : '');
   $('resTab').innerHTML = r.orden.map((o, i) => '<tr><td>' + (i + 1) + '. ' + esc(o.alias) + ((p.jugadores.find(j => j.alias === o.alias) || {}).bot ? ' (bot)' : '') + (o.perdio ? ' · Perdió' : '') + '</td><td class="n num">' + (o.crecimiento > 0 ? '+' : '') + o.crecimiento.toFixed(2) + ' %</td></tr>').join('');
   $('bResOk').focus();
 }
@@ -434,19 +490,64 @@ setInterval(() => { const p = partidaVista(); if (analisisVisible && vista === '
 
 async function rank() {
   try { const r = await (await fetch('/api/ranking')).json();
-    setHTML($('rank'), r.length ? r.map(x => '<tr><td>' + esc(x.alias) + (x.bot ? ' (bot)' : '') + '</td><td class="n num">' + x.ganadas + '</td><td class="n num">' + x.jugadas + '</td><td class="n num">' + x.neto.toFixed(2) + '</td><td class="n num">' + (x.mejor === null ? '—' : x.mejor.toFixed(2)) + '</td></tr>').join('') : '<tr><td colspan="5" class="dim">Todavía no hay partidas terminadas.</td></tr>');
+    setHTML($('rank'), r.length ? r.map(x => '<tr><td>' + esc(x.alias) + (x.bot ? ' (bot)' : '') + '</td><td class="n num">' + x.ganadas + '</td><td class="n num">' + x.jugadas + '</td><td class="n num">' + (x.mejor === null ? '—' : x.mejor.toFixed(2)) + '</td></tr>').join('') : '<tr><td colspan="4" class="dim">Todavía no hay partidas terminadas.</td></tr>');
   } catch (e) {}
 }
 
 // ---- eventos de la página ----
 $('fReg').addEventListener('submit', async e => {
   e.preventDefault();
-  const r = await api('registro', { alias: $('alias').value.trim(), pais: $('pais').value, mayor18: $('mayor').checked });
+  const r = await api('registro', { alias: $('alias').value.trim(), pais: $('pais').value, mayor18: $('mayor').checked, email: $('rCorreo').value.trim(), clave: $('rClave').value });
   if (r.error) { $('regErr').textContent = r.error; return; }
+  $('rClave').value = '';
   token = r.token; try { localStorage.setItem('cyg_token', token); } catch (e) {}
-  conectarEventos(); mostrar();
+  conectarEventos(); mostrar(); cajero();
 });
-$('bBuscar').onclick = async () => { const r = await api('buscar'); $('lobErr').textContent = r.error || ''; };
+$('fEnt').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await api('entrar', { email: $('eCorreo').value.trim(), clave: $('eClave').value });
+  if (r.error) { $('entErr').textContent = r.error; return; }
+  $('eClave').value = ''; $('entErr').textContent = '';
+  token = r.token; try { localStorage.setItem('cyg_token', token); } catch (e) {}
+  conectarEventos(); mostrar(); cajero();
+});
+$('fCambio').addEventListener('submit', async e => { e.preventDefault(); const r = await api('clave', { actual: $('cActual').value, clave: $('cNueva').value }); $('cambioMsg').textContent = r.error || 'Contraseña cambiada.'; if (!r.error) { $('cActual').value = ''; $('cNueva').value = ''; } });
+$('fClave').addEventListener('submit', async e => { e.preventDefault(); const r = await api('clave', { email: $('cCorreo').value.trim(), clave: $('cClave').value }); $('claveErr').textContent = r.error || ''; if (!r.error) $('cClave').value = ''; });
+$('bBuscar').onclick = async () => { const r = await api('buscar', { modo: 'sala' }); $('lobErr').textContent = r.error || ''; };
+$('bPracticar').onclick = async () => { const r = await api('buscar', { modo: 'practica' }); $('lobErr').textContent = r.error || ''; };
+// ---- cajero ----
+const corto = h => String(h).slice(0, 10) + '…' + String(h).slice(-6);
+const fh = t => new Date(t).toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(/\.$/, '');
+let cjUlt = null;
+async function cajero() {
+  if (!token) return;
+  const r = await api('cajero'); if (r.error || !r.cajero) return;
+  const c = r.cajero; cjUlt = c;
+  $('cjSin').textContent = c.prueba ? 'En la prueba no hay depósitos ni retiros: el saldo es ficticio.' : 'Los depósitos todavía no están habilitados.';
+  $('cjSin').classList.toggle('hide', !!c.direccion); $('cjCon').classList.toggle('hide', !c.direccion);
+  if (c.billetera && document.activeElement !== $('bilDir')) $('bilDir').value = c.billetera;
+  $('fKyc').classList.toggle('hide', c.kyc);
+  $('retInfo').textContent = 'Mínimo ' + c.minRetiro + ' USD · comisión de envío ' + c.comisionRetiro + ' USD (recibes el monto menos la comisión) · se paga a tu billetera de Polygon' + (c.retirosDesde ? ' · por el cambio de billetera, retiros desde ' + fh(c.retirosDesde) : '');
+  const i = c.intenciones[c.intenciones.length - 1];
+  if (i) { $('depInst').classList.remove('hide'); setHTML($('depInst'), 'Envía <b class="num">EXACTAMENTE ' + esc(i.monto.toFixed(2)) + '</b> USDT o USDC por la red <b>Polygon</b> a:<br><b class="num" style="display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-all">' + esc(c.direccion) + '</b> <button type="button" data-copiar="' + esc(c.direccion) + '">Copiar dirección</button> <button type="button" data-copiar="' + esc(i.monto.toFixed(2)) + '">Copiar monto</button><br><span style="font-size:13px">Los centavos son tuyos: así sabemos que el depósito es tuyo. Si tu exchange descuenta comisión, súmala para que llegue ese monto exacto. Vence ' + esc(fh(i.vence)) + '. Si llega otro monto, queda en revisión manual. <b>Solo red Polygon:</b> por Tron, BNB o Ethereum no se acredita solo; escribe a soporte con el hash.</span>'); }
+  else $('depInst').classList.add('hide');
+  const h = [];
+  for (const d of c.depositos) h.push('Depósito ' + d.monto.toFixed(2) + ' USD · ' + fh(d.t) + ' · acreditado');
+  const EST = { pendiente: 'en revisión manual', acreditado: 'acreditado tras revisión', acreditado_a_otro: 'revisado: era de otra persona', acreditado_a_su_dueno: 'revisado: era de otra persona', descartado: 'descartado en revisión' };
+  for (const d of c.revision) h.push('Depósito ' + d.monto.toFixed(2) + ' USD · ' + esc(EST[d.estado] || d.estado));
+  for (const x of c.retiros) h.push('Retiro ' + x.monto.toFixed(2) + ' USD (recibes ' + x.recibe.toFixed(2) + ') · ' + fh(x.t) + ' · ' + (x.estado === 'pendiente' ? 'por pagar' : x.estado === 'pagado' ? 'pagado ' + (x.txhash ? '<a href="https://polygonscan.com/tx/' + esc(x.txhash) + '" target="_blank" rel="noopener">' + esc(corto(x.txhash)) + '</a>' : '') : 'rechazado' + (x.nota ? ': ' + esc(x.nota) : '')));
+  setHTML($('cjHist'), h.length ? h.map(x => x.startsWith('Retiro') || x.startsWith('Depósito') ? x : esc(x)).join('<br>') : 'Sin movimientos todavía.');
+}
+document.addEventListener('click', async e => { const b = e.target.closest('[data-copiar]'); if (!b) return;
+  let ok = false; try { await navigator.clipboard.writeText(b.dataset.copiar); ok = true; } catch (x) {
+    try { const t = document.createElement('textarea'); t.value = b.dataset.copiar; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (y) {} }
+  b.textContent = ok ? 'Copiado' : 'No se pudo copiar: mantén presionado el texto'; b._h = null; setTimeout(() => { $('depInst')._h = null; cajero(); }, ok ? 2000 : 5000); });
+$('fDep').addEventListener('submit', async e => { e.preventDefault(); const r = await api('deposito/pedir', { monto: Number($('depMonto').value) }); $('depMsg').textContent = r.error || 'Listo: envía el monto exacto y pega el hash.'; cajero(); });
+$('fHash').addEventListener('submit', async e => { e.preventDefault(); $('depMsg').textContent = 'Verificando en la red Polygon…'; const r = await api('deposito/confirmar', { txhash: $('depHash').value.trim() }); $('depMsg').textContent = r.error ? r.error : 'Depósito acreditado: ' + usd(r.monto) + '.'; if (r.ok) $('depHash').value = ''; cajero(); });
+$('fBil').addEventListener('submit', async e => { e.preventDefault(); const r = await api('billetera', { direccion: $('bilDir').value.trim() }); $('retMsg').textContent = r.error ? r.error : 'Billetera guardada.' + (r.bloqueoHasta ? ' Por seguridad, los retiros se reanudan el ' + fh(r.bloqueoHasta) + '.' : ''); cajero(); });
+$('fKyc').addEventListener('submit', async e => { e.preventDefault(); const r = await api('identidad', { nombre: $('kNombre').value, tipoDoc: $('kTipo').value, documento: $('kDoc').value, pais: $('kPais').value }); $('retMsg').textContent = r.error || 'Datos guardados.'; cajero(); });
+$('fRet').addEventListener('submit', async e => { e.preventDefault(); const m = Number($('retMonto').value); if (!(m > 0)) return; if (!confirm('¿Retirar ' + m.toFixed(2) + ' USD? Recibes ' + Math.max(0, m - 0.4).toFixed(2) + ' USD en tu billetera de Polygon.')) return; const r = await api('retiro', { monto: m }); $('retMsg').textContent = r.error ? r.error : 'Retiro pedido: recibes ' + usd(r.retiro.recibe) + '. Lo pagamos a tu billetera y aquí verás el hash.'; if (r.ok) $('retMonto').value = ''; cajero(); });
+setInterval(() => { if (token && vista === 'lobby' && location.hash !== '#admin' && !document.hidden) cajero(); }, 20e3);
 $('bCancelar').onclick = async () => { const r = await api('cancelar'); $('lobErr').textContent = r.error || ''; };
 $('bVolver').onclick = () => { vista = 'lobby'; mostrar(); rank(); };
 $('bResOk').onclick = () => { $('mRes').classList.add('hide'); if (colaRes.length) return resultado(colaRes.shift()); vista = 'lobby'; mostrar(); rank(); };
@@ -485,6 +586,7 @@ async function refrescarAdm() {
   const d = await adm('resumen');
   if (d.error) { $('admEstado').textContent = d.error; return; }
   admDatos = d; $('admTodo').classList.remove('hide');
+  if (!est) { $('hdr').textContent = d.dinero === 'real' ? 'Dinero real' : 'Prueba · dinero ficticio'; $('franja').textContent = d.dinero === 'real' ? 'Panel con dinero real: cada acción queda en el libro.' : 'Panel de la prueba: el saldo es ficticio.'; }
   $('admEstado').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-CO') + ' · se refresca cada 5 s · versión ' + d.version;
   pintarAdm(d);
 }
@@ -496,7 +598,7 @@ function pintarAdm(d) {
   const kp = [
     ['Cuadre contable', cu.cuadra && !cu.descuadres.length ? 'Cuadra' : 'NO cuadra', 'Activo ' + num(cu.activo) + ' · pasivos ' + num(cu.pasivos) + ' · ingresos ' + num(cu.ingresos) + (cu.descuadres.length ? ' · revisar: ' + cu.descuadres.join(', ') : ''), cu.cuadra && !cu.descuadres.length ? 'ok' : 'bad'],
     ['Ingresos de personas', num(ing.totalPersonas) + ' USD', 'Nacional ' + num(suma(ing.nacional)) + ' · internacional ' + num(suma(ing.internacional)), ''],
-    ['Bots', b ? (b.resultadoNetoUSD >= 0 ? '+' : '') + num(b.resultadoNetoUSD) + ' USD' : 'Apagados', b ? 'Resultado neto de los bots · generación ' + b.generacion + ' · ingresos de partidas de bots ' + num(suma(ing.bots)) : '', ''],
+    ['Bots (solo práctica)', b ? 'Generación ' + b.generacion : 'Apagados', b ? 'Juegan solo en la práctica: no ponen ni ganan dinero. ' + b.bots.reduce((a, x) => a + x.partidas, 0) + ' partidas jugadas' : '', ''],
     ['Analizador (30 min)', d.analizador.aciertoPct !== null ? d.analizador.aciertoPct + ' %' : '—', 'Aciertos ' + d.analizador.aciertos + ' de ' + d.analizador.total + ' · consultas ' + d.analizador.consultas + ' · errores ' + d.analizador.errores + ' · fuente ' + (d.analizador.fuenteActual || '—'), ''],
     ['Personas', String(d.usuariosLista.length), d.usuariosLista.filter(u => u.enLinea).length + ' en línea · ' + d.cola + ' esperando', ''],
     ['Precios', 'BTC ' + (pr.ultimo.BTC ? pr.ultimo.BTC.p.toFixed(1) : '—'), 'BTC: ' + (pr.ultimo.BTC ? pr.ultimo.BTC.fuente : '—') + ', ' + pr.cambiosUltimoMinuto.BTC + '/min · Oro ' + (pr.ultimo.ORO ? pr.ultimo.ORO.p.toFixed(2) + ' (' + pr.ultimo.ORO.fuente + ', ' + pr.cambiosUltimoMinuto.ORO + '/min)' : '—'), '']
@@ -506,7 +608,7 @@ function pintarAdm(d) {
   setHTML($('aVivas'), d.partidasLista.vivas.length ? d.partidasLista.vivas.map(p => '<tr><td>' + esc(NOMBRE[p.activo]) + '</td><td>' + jug(p.jugadores) + '</td><td class="n num">' + Math.floor(p.restanteS / 60) + ':' + String(p.restanteS % 60).padStart(2, '0') + '</td><td><button data-anular="' + esc(p.id) + '">Anular</button></td></tr>').join('') : '<tr><td colspan="4" class="dim">No hay partidas en curso.</td></tr>');
   const q = $('aBuscar').value.trim().toLowerCase();
   const us = d.usuariosLista.filter(u => !q || u.alias.toLowerCase().includes(q));
-  setHTML($('aUsuarios'), us.length ? us.map(u => '<tr><td>' + esc(u.alias) + (u.enLinea ? ' <span class="tag">en línea</span>' : '') + (u.suspendido ? ' <span class="tag">suspendido</span>' : '') + '</td><td>' + esc(u.pais) + '</td><td class="n num">' + num(u.saldo) + '</td><td class="n num">' + u.jugadas + '</td><td class="n num">' + u.ganadas + '</td><td class="n num">' + num(u.neto) + '</td><td><button data-recargar="' + esc(u.alias) + '">+50</button></td><td><button data-suspender="' + esc(u.alias) + '" data-s="' + (!u.suspendido) + '">' + (u.suspendido ? 'Activar' : 'Suspender') + '</button></td></tr>').join('') : '<tr><td colspan="8" class="dim">Nadie se ha registrado todavía.</td></tr>');
+  setHTML($('aUsuarios'), us.length ? us.map(u => '<tr><td>' + esc(u.alias) + (u.enLinea ? ' <span class="tag">en línea</span>' : '') + (u.suspendido ? ' <span class="tag">suspendido</span>' : '') + '</td><td>' + esc(u.pais) + '</td><td class="n num">' + num(u.saldo) + '</td><td class="n num">' + u.jugadas + '</td><td class="n num">' + u.ganadas + '</td><td class="n num">' + num(u.neto) + '</td><td>' + (d.dinero === 'real' ? '' : '<button data-recargar="' + esc(u.alias) + '">+50</button>') + '</td><td><button data-clave="' + esc(u.alias) + '">Contraseña temporal</button> <button data-suspender="' + esc(u.alias) + '" data-s="' + (!u.suspendido) + '">' + (u.suspendido ? 'Activar' : 'Suspender') + '</button></td></tr>').join('') : '<tr><td colspan="8" class="dim">Nadie se ha registrado todavía.</td></tr>');
   if (b) {
     $('aBotsInfo').textContent = 'Aprenden cada 12 partidas: el que menos gana copia al que más gana, con pequeños cambios.' + (b.cambios.length ? ' Último cambio: ' + b.cambios[b.cambios.length - 1].reemplazado + ' aprendió de ' + b.cambios[b.cambios.length - 1].copiaDe + '.' : '');
     setHTML($('aBots'), b.bots.map(x => '<tr><td>' + esc(x.alias) + '</td><td class="n num">' + x.gen + '</td><td class="n num">' + x.partidas + '</td><td class="n num">' + x.ganadas + '</td><td class="n num">' + (x.netoMedioUSD === null ? '—' : num(x.netoMedioUSD)) + '</td><td class="dim">entra desde ' + x.genoma.umbral + ' % · ' + x.genoma.pct + ' % del saldo · objetivo ' + x.genoma.tp + ' % · stop ' + x.genoma.sl + ' %' + (x.genoma.pesoHumanos ? ' · mira personas ' + Math.round(x.genoma.pesoHumanos * 100) + ' %' : '') + (x.genoma.contra ? ' · contrario' : '') + '</td></tr>').join(''));
@@ -515,6 +617,14 @@ function pintarAdm(d) {
   const textoCaso = k => { const [base, extra] = String(k || '').split('+'); return (caso[base] || base) + (extra === 'algoritmo' ? ' con el algoritmo' : ''); };
   setHTML($('aRecientes'), d.partidasLista.recientes.length ? d.partidasLista.recientes.map(p => '<tr><td class="num">' + hora(p.t0) + '</td><td>' + esc(NOMBRE[p.activo] || p.activo) + '</td><td>' + p.jugadores.map(esc).join(', ') + '</td><td>' + (p.estado === 'anulada' ? 'anulada (' + esc(p.caso || '') + ')' : esc((p.ganador ? p.ganador + ' ' : '') + textoCaso(p.caso))) + '</td></tr>').join('') : '<tr><td colspan="4" class="dim">Todavía no termina ninguna partida.</td></tr>');
   setHTML($('aAsientos'), d.asientos.slice().reverse().map(a => a.lineas.map((l, i) => '<tr><td class="n num">' + (i ? '' : a.n) + '</td><td class="num">' + (i ? '' : hora(a.t)) + '</td><td>' + (i ? '' : esc(a.concepto)) + '</td><td>' + esc(l.cuenta) + (l.origen ? ' <span class="tag">' + esc(l.origen) + '</span>' : '') + '</td><td class="n num">' + (l.debe ? num(l.debe) : '') + '</td><td class="n num">' + (l.haber ? num(l.haber) : '') + '</td></tr>').join('')).join(''));
+  const cj = d.cajero || { pendientes: [], revision: [], depositos: [] };
+  if (document.activeElement !== $('aBil')) $('aBil').value = cj.direccion || '';
+  $('fBilAdm').classList.toggle('hide', d.dinero !== 'real');
+  $('aBilInfo').textContent = d.dinero === 'real' ? 'Dinero real. ' + (cj.direccion ? 'Depósitos habilitados a ' + cj.direccion + '.' : 'Sin billetera de depósitos: el cajero está cerrado para los jugadores.') + ' Pon aquí una billetera NUEVA, solo para Compite y gana.' : 'Modo prueba: no hay cajero. Para dinero real usa despliegue/pasar_a_real.sh.';
+  const link = h => '<a class="num" href="https://polygonscan.com/tx/' + esc(h) + '" target="_blank" rel="noopener">' + esc(String(h).slice(0, 10)) + '…</a>';
+  setHTML($('aRet'), cj.pendientes.length ? cj.pendientes.map(r => '<tr><td class="num">' + esc(fechaHora(r.t)) + '</td><td>' + esc(r.alias) + '</td><td>' + (r.kyc ? esc(r.kyc.nombre) + '<br><span class="dim">' + esc(r.kyc.tipoDoc + ' ' + r.kyc.documento + ' · ' + r.kyc.pais) + '</span>' : '<span class="neg">sin datos</span>') + '</td><td class="n num">' + num(r.monto) + '</td><td class="n num"><b>' + num(r.recibe) + '</b></td><td class="num" style="word-break:break-all">' + esc(r.billetera) + '</td><td><button data-pagar="' + esc(r.id) + '">Pagado</button> <button data-rechazar="' + esc(r.id) + '">Rechazar</button></td></tr>').join('') : '<tr><td colspan="7" class="dim">Ninguno.</td></tr>');
+  setHTML($('aRev'), cj.revision.length ? cj.revision.map(x => '<tr><td class="num">' + esc(fechaHora(x.t)) + '</td><td>' + esc(x.alias) + (x.otros && x.otros.length ? '<br><span class="neg" style="font-size:12px">También lo pegó: ' + x.otros.map(esc).join(', ') + '</span>' : '') + '</td><td class="n num">' + num(x.monto) + '</td><td class="num" style="font-size:12px;word-break:break-all">' + (x.de || []).map(esc).join('<br>') + '</td><td>' + link(x.txhash) + '</td><td><button data-acreditar="' + esc(x.id) + '" data-alias="' + esc(x.alias) + '">Acreditar a ' + esc(x.alias) + '</button> <button data-descartar="' + esc(x.id) + '">Descartar</button></td></tr>').join('') : '<tr><td colspan="6" class="dim">Ninguno.</td></tr>');
+  setHTML($('aDep'), cj.depositos.length ? cj.depositos.map(x => '<tr><td class="num">' + esc(fechaHora(x.t)) + '</td><td>' + esc(x.alias) + '</td><td class="n num">' + num(x.monto) + '</td><td>' + link(x.txhash) + (x.manual ? ' <span class="tag">manual</span>' : '') + '</td></tr>').join('') : '<tr><td colspan="4" class="dim">Ninguno todavía.</td></tr>');
   setHTML($('aAdv'), d.advertencias.length ? d.advertencias.slice().reverse().map(a => esc(fechaHora(a.t)) + ' · ' + esc(a.alias || '') + ' · ' + (a.respuesta === 'acepto_seguir' ? 'aceptó seguir' : 'salió')).join('<br>') : 'Ninguna todavía.');
 }
 $('fAdm').addEventListener('submit', async e => {
@@ -530,9 +640,17 @@ document.querySelectorAll('[data-cfg]').forEach(g => g.addEventListener('click',
   $('admEstado').textContent = r.error ? r.error : 'Guardado.'; refrescarAdm();
 }));
 $('aBuscar').addEventListener('input', () => admDatos && pintarAdm(admDatos));
+$('fBilAdm').addEventListener('submit', async e => { e.preventDefault(); const d = $('aBil').value.trim(); if (!confirm('¿Usar ' + d + ' como billetera de depósitos de Compite y gana?')) return; const r = await adm('billetera', { direccion: d }); $('admEstado').textContent = r.error || 'Billetera guardada.'; refrescarAdm(); });
 $('vAdmin').addEventListener('click', async e => {
   const an = e.target.closest('[data-anular]'), rc = e.target.closest('[data-recargar]'), su = e.target.closest('[data-suspender]');
+  const cl = e.target.closest('[data-clave]');
+  if (cl && confirm('¿Dar una contraseña temporal a ' + cl.dataset.clave + '? Hazlo solo si verificaste por soporte que es la persona. Se cierra su sesión.')) { const x = await adm('clave', { alias: cl.dataset.clave }); if (x.error) $('admEstado').textContent = x.error; else prompt('Contraseña temporal de ' + cl.dataset.clave + ' (cópiala y dásela por soporte; que la cambie al entrar):', x.temporal); }
+  const pg = e.target.closest('[data-pagar]'), rj = e.target.closest('[data-rechazar]'), ac = e.target.closest('[data-acreditar]'), ds = e.target.closest('[data-descartar]');
   let r = null;
+  if (pg) { const h = prompt('Pega el hash de la transferencia que hiciste (0x…):'); if (h) r = await adm('retiro', { id: pg.dataset.pagar, accion: 'pagado', txhash: h.trim() }); }
+  if (rj) { const n = prompt('Motivo del rechazo (lo ve el jugador; el dinero vuelve a su saldo):'); if (n) r = await adm('retiro', { id: rj.dataset.rechazar, accion: 'rechazado', nota: n }); }
+  if (ac && confirm('¿Acreditar este depósito a ' + ac.dataset.alias + '? Revisa primero en Polygonscan que lo envió esa persona.')) r = await adm('revision', { id: ac.dataset.acreditar, accion: 'acreditar', nota: 'revisado en el panel' });
+  if (ds) { const n = prompt('Motivo para descartar:'); if (n) r = await adm('revision', { id: ds.dataset.descartar, accion: 'descartar', nota: n }); }
   if (an && confirm('¿Anular esta partida? Se devuelve la inscripción a todos.')) r = await adm('anular', { partida: an.dataset.anular });
   if (rc && confirm('¿Recargar 50 USD de prueba a ' + rc.dataset.recargar + '?')) r = await adm('recargar', { alias: rc.dataset.recargar, monto: 50 });
   if (su && confirm((su.dataset.s === 'true' ? '¿Suspender a ' : '¿Activar a ') + su.dataset.suspender + '?')) r = await adm('suspender', { alias: su.dataset.suspender, suspendido: su.dataset.s === 'true' });
@@ -561,9 +679,13 @@ addEventListener('hashchange', () => {
   else if (claveAdm) { clearInterval(admTimer); refrescarAdm(); admTimer = setInterval(refrescarAdm, 5000); }
 });
 
+// Antes de tener sesión, la cabecera dice si el dinero es real (la pantalla de registro no puede decir "ficticio" con dinero real)
+fetch('/api/salud').then(r => r.json()).then(d => { if (est || location.hash === '#admin') return; const real = d.dinero === 'real';
+  $('hdr').textContent = real ? 'Dinero real' : 'Prueba · dinero ficticio';
+  $('franja').textContent = real ? 'Gana el que más crece en la partida. También puedes perder tu inscripción de 5 USD. Juega solo lo que estés dispuesto a perder.' : $('franja').textContent; }).catch(() => {});
 mostrar(); rank(); setInterval(rank, 30e3);
 conectarDirecto('Coinbase'); conectarDirecto('Kraken'); cargarHistoria('BTC'); cargarHistoria('ORO');
-if (token) conectarEventos();
+if (token) { conectarEventos(); cajero(); }
 }
 </script>
 </body>

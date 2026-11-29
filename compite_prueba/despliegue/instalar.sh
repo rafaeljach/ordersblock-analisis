@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compite y gana · PRUEBA con dinero ficticio. Instala un servicio aparte en el droplet.
+# Compite y gana. Instala (o actualiza) el servicio aparte en el droplet. Empieza en modo prueba; a dinero real se pasa con pasar_a_real.sh.
 # No toca ordersblock-analisis, el sensor, cloudflared ni nada de ordersblock.com.
 # Uso (como root, desde la carpeta descargada):  bash despliegue/instalar.sh
 set -euo pipefail
@@ -16,7 +16,7 @@ if ! systemctl is-active --quiet compite-prueba && command -v ss >/dev/null && s
 
 id compite >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin compite
 mkdir -p "$DESTINO" "$DATOS"
-cp "$ORIGEN"/reglas.js "$ORIGEN"/precios.js "$ORIGEN"/bots.js "$ORIGEN"/analizador.js "$ORIGEN"/server.js "$DESTINO"/
+cp "$ORIGEN"/reglas.js "$ORIGEN"/precios.js "$ORIGEN"/bots.js "$ORIGEN"/analizador.js "$ORIGEN"/cajero.js "$ORIGEN"/server.js "$DESTINO"/
 mkdir -p "$DESTINO/public" && cp "$ORIGEN"/public/index.html "$DESTINO/public/"
 chown -R root:root "$DESTINO"; chown -R compite:compite "$DATOS"; chmod 700 "$DATOS"
 
@@ -35,7 +35,7 @@ fi
 
 cat > /etc/systemd/system/compite-prueba.service <<UNIT
 [Unit]
-Description=Compite y gana (prueba, dinero ficticio)
+Description=Compite y gana
 After=network-online.target
 Wants=network-online.target
 
@@ -63,5 +63,5 @@ systemctl restart compite-prueba   # en una actualización, carga la versión nu
 sleep 20
 echo "--- Estado ---"
 systemctl --no-pager --lines=8 status compite-prueba || true
-echo "--- Salud (debe decir fuente coinbase o kraken y precios de BTC y ORO) ---"
+echo "--- Salud (debe decir version v6, el modo de dinero y precios de BTC y ORO) ---"
 curl -s "http://127.0.0.1:$PUERTO/api/salud"; echo

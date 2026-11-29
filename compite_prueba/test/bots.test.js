@@ -53,8 +53,8 @@ ok++;
   eq('bots marcados con país BOT', Object.values(s.S.usuarios).filter(u => u.bot && u.pais === 'BOT').length, 6);
 
   // Una persona sola: a los 15 s (de reloj de la partida) juega con un bot
-  const tok = (await P('registro', { alias: 'Probador', pais: 'CO', mayor18: true })).token;
-  await P('buscar', {}, tok);
+  const tok = (await P('registro', { alias: 'Probador', pais: 'CO', mayor18: true, email: 'probador@prueba.co', clave: 'clave-segura-1' })).token;
+  await P('buscar', { modo: 'practica' }, tok);
   let conHumano = null, maxEntreBots = 0, maxPorBot = 0, analisisProbado = false;
   const fin = Date.now() + SEG * 1000;
   let mitad = false;
@@ -98,8 +98,9 @@ ok++;
   eq('máximo 1 consulta por bloque de 30 min y activo (+ reintentos tras caída)', btc <= bloques + 3 && oro <= bloques + 3, true);
   eq('oro sin fundamental (no gasta noticias)', llamadas.filter(l => l.url.startsWith('/analisis')).every(l => l.url.includes('fundamental=0')), true);
   eq('cuadra con bots', r.cuadre.cuadra && r.cuadre.descuadres.length === 0, true);
-  eq('ingresos de bots aparte', r.ingresos.totalPersonas < r.ingresos.total && Object.keys(r.ingresos.bots).length > 0, true);
-  eq('el país BOT no cuenta como internacional', r.ingresos.porPais.BOT > 0 && !Object.keys(r.ingresos.internacional).length || r.ingresos.totalPersonas >= 0, true);
+  eq('v6 · los bots no generan ni pierden dinero: cero ingresos de bots', r.ingresos.total === 0 && !Object.keys(r.ingresos.bots).length, true);
+  eq('v6 · ninguna partida con bot tiene asientos en el libro', s.S.libro.every(a => !a.partida || !(s.S.partidas[a.partida] || {}).modo || s.S.partidas[a.partida].modo !== 'practica') && todas.every(p => p.modo === 'practica'), true);
+  eq('v6 · la práctica no le cobró al probador', s.S.usuarios[Object.keys(s.S.usuarios).find(k => s.S.usuarios[k].alias === 'Probador')].saldo === 50, true);
   eq('aprendieron (evolución)', r.bots.cambios.length >= 1, true);
   eq('midió aciertos del analizador', r.analizador.total >= 1, true);
   eq('respaldo cuando el analizador cae', r.analizador.errores >= 1, true);

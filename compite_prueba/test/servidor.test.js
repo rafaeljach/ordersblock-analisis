@@ -42,7 +42,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   eq('pais', (await P('registro', { alias: 'Ana', pais: 'XX', mayor18: true })).j.error, 'Elige tu país de residencia');
   eq('alias corto', (await P('registro', { alias: 'A', pais: 'CO', mayor18: true })).j.error, 'El alias va de 3 a 16 letras, números o _');
   const tk = {};
-  for (const [a, p] of [['Ana', 'CO'], ['Beto', 'VE'], ['Caro', 'CO'], ['Dani', 'US'], ['Eli', 'CO']]) tk[a] = (await P('registro', { alias: a, pais: p, mayor18: true })).j.token;
+  for (const [a, p] of [['Ana', 'CO'], ['Beto', 'VE'], ['Caro', 'CO'], ['Dani', 'US'], ['Eli', 'CO']]) tk[a] = (await P('registro', { alias: a, pais: p, mayor18: true, email: a.toLowerCase() + '@prueba.co', clave: 'clave-segura-' + a })).j.token;
   eq('alias bot_ reservado', (await P('registro', { alias: 'bot_Falso', pais: 'CO', mayor18: true })).j.error, 'Los alias que empiezan con bot_ son de los bots de práctica');
   eq('alias repetido', (await P('registro', { alias: 'ana', pais: 'CO', mayor18: true })).j.error, 'Ese alias ya existe');
   eq('sesion invalida', (await P('buscar', {}, 'xxx')).status, 401);
@@ -123,7 +123,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 
   // Ranking público solo con alias
   const rk = await pedir(port, 'GET', '/api/ranking');
-  eq('ranking solo alias (sin nombre, correo ni país)', rk.j.every(x => Object.keys(x).join() === 'alias,bot,jugadas,ganadas,neto,mejor'), true);
+  eq('ranking solo alias (sin nombre, correo ni país)', rk.j.every(x => Object.keys(x).join() === 'alias,bot,jugadas,ganadas,mejor'), true);
 
   // Advertencia al tercer partido perdido del día (Eli pierde 3 sin operar)
   for (let k = 0; k < 2; k++) {
@@ -143,7 +143,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 
   // Máximo 2 a la vez y saldo insuficiente
   await P('buscar', {}, tk.Ana); await P('buscar', {}, tk.Ana);
-  eq('max 2', (await P('buscar', {}, tk.Ana)).j.error, 'Máximo 2 partidas a la vez');
+  eq('max 2', (await P('buscar', {}, tk.Ana)).j.error, 'Máximo 2 partidas a la vez (contando las que esperas)');
   await P('cancelar', {}, tk.Ana); await P('cancelar', {}, tk.Ana);
 
   // Límite de peticiones
@@ -166,7 +166,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   empujar();
 
   // Límite de registros por conexión
-  const regs = []; for (let i = 0; i < 31; i++) regs.push((await pedir(port, 'POST', '/api/registro', { alias: 'Masivo' + i, pais: 'CO', mayor18: true }, { 'cf-connecting-ip': '9.9.9.9' })).status);
+  const regs = []; for (let i = 0; i < 31; i++) regs.push((await pedir(port, 'POST', '/api/registro', { alias: 'Masivo' + i, pais: 'CO', mayor18: true, email: 'masivo' + i + '@prueba.co', clave: 'clave-segura-1' }, { 'cf-connecting-ip': '9.9.9.9' })).status);
   eq('registro limitado', regs.filter(x => x === 429).length, 1);
   // Clave de admin: intentos limitados
   const ints = []; for (let i = 0; i < 6; i++) ints.push((await pedir(port, 'GET', '/api/admin/resumen', null, { 'x-admin-key': 'mala', 'cf-connecting-ip': '8.8.8.8' })).status);
@@ -188,14 +188,14 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   eq('duración por config', (await A('config', { duracionMin: 10 })).j.config.duracionMin, 10);
   await A('config', { duracionMin: 30 });
   eq('suspender', (await A('suspender', { alias: 'Eli', suspendido: true })).j.suspendido, true);
-  eq('suspendido no busca', (await P('buscar', {}, tk.Eli)).j.error, 'Tu cuenta de prueba está suspendida');
+  eq('suspendido no busca', (await P('buscar', {}, tk.Eli)).j.error, 'Tu cuenta está suspendida');
   await A('suspender', { alias: 'Eli', suspendido: false });
   T += 2000; empujar();
   await P('buscar', {}, tk.Caro); await P('buscar', {}, tk.Dani); T += 16e3; empujar(); s.ciclo();
   const pv = Object.values(s.S.partidas).find(x => x.estado === 'en_curso');
   const resA = (await A('resumen')).j;
   eq('panel ve la partida en curso', resA.partidasLista.vivas.some(x => x.id === pv.id), true);
-  eq('panel lista personas sin bots y sin datos privados', resA.usuariosLista.every(u => !('th' in u) && !('id' in u)), true);
+  eq('panel lista personas sin bots y sin datos privados', resA.usuariosLista.every(u => !('th' in u) && !('id' in u) && !('ph' in u) && !('sal' in u) && !/^[^*]+@/.test(u.email)), true);
   eq('anular desde el panel', (await A('anular', { partida: pv.id })).j.ok, true);
   eq('anulada', pv.estado, 'anulada');
   eq('cuadra tras anular desde el panel', s.resumenAdmin().cuadre.cuadra, true);

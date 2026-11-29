@@ -8,6 +8,8 @@ def chk(n, c):
     if not c: fallas.append(n)
 
 def lanzar(port, veloc, data):
+    for f in os.listdir(os.path.dirname(data)):
+        if f.startswith(os.path.basename(data)): os.remove(os.path.join(os.path.dirname(data), f))   # cada corrida empieza limpia
     env = dict(os.environ, PORT=str(port), VELOC=str(veloc), DATA=data, MIN='5')
     p = subprocess.Popen(['node', 'test/lanzar.js'], cwd='/home/claude/compite_prueba', env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     time.sleep(1.2); return p
@@ -23,6 +25,7 @@ async def registrar(ctx, url, alias, pais, errores):
     pg.on('response', lambda r: asyncio.ensure_future(resp(r)))
     await pg.goto(url)
     await pg.fill('#alias', alias); await pg.select_option('#pais', pais); await pg.check('#mayor')
+    await pg.fill('#rCorreo', alias.lower() + '@prueba.co'); await pg.fill('#rClave', 'clave-segura-' + alias)
     await pg.click('#fReg button[type=submit]')
     await pg.wait_for_selector('#vLobby:not(.hide)', timeout=5000)
     return pg
