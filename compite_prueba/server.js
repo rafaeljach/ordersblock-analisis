@@ -8,8 +8,9 @@ const crypto = require('crypto');
 const R = require('./reglas');
 const { crearPrecios, ACTIVOS } = require('./precios');
 const { crearBots } = require('./bots');
+const { crearLector } = require('./analizador');
 
-const VERSION = 'prueba-1';
+const VERSION = 'prueba-2';
 const PORT = Number(process.env.PORT || 8095);
 const HOST = process.env.HOST || '127.0.0.1';
 const ADMIN_KEY = process.env.ADMIN_KEY || '';            // la escribe Rafael en el droplet; nunca en el código
@@ -26,6 +27,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
   const cfg = { ...R.CFG };
   let S = { usuarios: {}, partidas: {}, historial: [], libro: [], cola: [], advertencias: [], cfg: { duracionMin: 30 } };
   try { S = { ...S, ...JSON.parse(fs.readFileSync(archivo, 'utf8')) }; } catch (e) {}
+  S.cfg = { salaAbierta: true, botsActivos: true, botsContraPersonas: true, partidasBots: maxPartidasBots, ...S.cfg };
   aplicarDuracion(S.cfg.duracionMin);
   const tokens = {};                // hash -> id
   for (const u of Object.values(S.usuarios)) tokens[u.th] = u.id;
@@ -98,10 +100,13 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
     S.usuarios[id] = u; tokens[u.th] = id; recargar(u, 100, 'Saldo de bots (entrenamiento)');
     return id;
   }
-  const bots = nBots > 0 ? crearBots({ S, cfg, ahora, log, registrarBot, recargar, analizadorUrl, apiKey: apiKeyAnalizador, fetchFn, cantidad: nBots }) : null;
+  const lector = crearLector({ S, url: analizadorUrl, apiKey: apiKeyAnalizador, fetchFn, log });
+  const bots = nBots > 0 ? crearBots({ S, cfg, ahora, log, registrarBot, recargar, lector, cantidad: nBots }) : null;
   const esBot = id => !!(S.usuarios[id] && S.usuarios[id].bot);
 
   function buscar(u) {
+    if (!S.cfg.salaAbierta) return { error: 'La sala está cerrada por mantenimiento; vuelve en un rato' };
+    if (u.suspendido) return { error: 'Tu cuenta de prueba está suspendida' };
     const d = dia(u);
     if (d.pendiente) return { error: 'Responde la advertencia antes de seguir', advertencia: true };
     if (d.partidas + S.cola.filter(c => c.id === u.id).length >= cfg.MAX_PARTIDAS_DIA) return { error: 'Llegaste a 100 partidas hoy' };
@@ -145,7 +150,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
       let ids = null;
       if (distintos.length >= 3) ids = distintos.slice(0, 3).map(c => c.id);
       else if (distintos.length === 2 && t - distintos[0].t >= ESPERA_TERCERO_MS) ids = distintos.map(c => c.id);
-      else if (distintos.length === 1 && t - distintos[0].t >= ESPERA_TERCERO_MS && bots) {
+      else if (distintos.length === 1 && t - distintos[0].t >= ESPERA_TERCERO_MS && bots && S.cfg.botsActivos && S.cfg.botsContraPersonas) {
         const libre = bots.libres(activasDe, cfg.MAX_SIMULTANEAS);
         if (libre.length) ids = [distintos[0].id, libre[crypto.randomInt(libre.length)].id];
       }
@@ -155,9 +160,9 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
       }
     }
     // 2) Bots entre ellos: hasta maxPartidasBots a la vez, con bots que no estén jugando.
-    if (bots) {
+    if (bots && S.cfg.botsActivos) {
       const entreBots = Object.values(S.partidas).filter(p => p.estado === 'en_curso' && p.jugadores.every(j => esBot(j.id))).length;
-      if (entreBots < maxPartidasBots) {
+      if (entreBots < S.cfg.partidasBots) {
         const libres = bots.libres(activasDe, 1).sort(() => Math.random() - 0.5);
         const n = libres.length >= 3 && Math.random() < 0.4 ? 3 : 2;
         if (libres.length >= n) crearPartida(libres.slice(0, n).map(b => b.id), t, opciones[crypto.randomInt(opciones.length)]);
@@ -212,7 +217,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
         if (bots && p.jugadores.some(j => esBot(j.id))) { bots.turno(p, t, u.p, precios.velas[p.activo]); sucio = true; }
       }
     }
-    if (bots && t - ultimoAlgo >= 5e3) bots.medirAciertos(t, a => fresco(a, t) ? precios.ultimo[a].p : null);
+    if (t - ultimoAlgo >= 5e3) lector.medirAciertos(t, a => fresco(a, t) ? precios.ultimo[a].p : null);
     if (t - ultimoAlgo >= 5e3) ultimoAlgo = t;
     if (t - ultimoArchivo >= 60e3) { ultimoArchivo = t; archivar(t); }
   }
@@ -228,6 +233,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
   }
 
   function orden(u, b) {
+    if (u.suspendido && b.accion !== 'cerrar') return { error: 'Tu cuenta de prueba está suspendida' };   // sí puede cerrar lo abierto
     const p = S.partidas[b.partida];
     if (!p || !p.jugadores.some(j => j.id === u.id)) return { error: 'Partida no encontrada' };
     const pr = precios.ultimo[p.activo];
@@ -238,6 +244,16 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
     return r.ok ? { ok: true, precio: pr.p } : { error: r.error };
   }
 
+  // Nuestro algoritmo para el jugador: la misma lectura que usan los bots en este bloque de 30 min.
+  function analisisPara(u, pid) {
+    const p = S.partidas[pid];
+    if (!p || !p.jugadores.some(j => j.id === u.id)) return { error: 'Partida no encontrada' };
+    if (p.estado !== 'en_curso') return { error: 'La partida terminó' };
+    const pr = precios.ultimo[p.activo];
+    if (!pr) return { error: 'Sin precio en este momento' };
+    const l = lector.lectura(p.activo, ahora(), pr.p, precios.velas[p.activo]);
+    return { ok: true, activo: p.activo, fuente: l.fuente, detalle: l.detalle, pendiente: !!l.pendiente, sinAnalizador: !!l.sinAnalizador, proximaMs: l.proximaMs, desde: l.t || null };
+  }
   function responderAdvertencia(u, acepta) {
     const d = dia(u);
     if (!d.pendiente) return { error: 'No hay advertencia pendiente' };
@@ -266,7 +282,8 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
       .sort((a, b) => b.t0 - a.t0).slice(0, 4).map(p => vistaPartida(p, u.id, t));
     return { tipo: 'estado', t, usuario: { alias: u.alias, pais: u.pais, saldo: u.saldo, disponible: disponible(u), stats: u.stats,
       enCola: S.cola.filter(c => c.id === u.id).length, hoy: { partidas: d.partidas, advertencia: d.pendiente } },
-      partidas: recientes, cola: new Set(S.cola.map(c => c.id)).size, duracionMin: S.cfg.duracionMin, esperaBotS: bots ? Math.round(ESPERA_TERCERO_MS / 1000) : null };
+      partidas: recientes, cola: new Set(S.cola.map(c => c.id)).size, duracionMin: S.cfg.duracionMin, salaAbierta: S.cfg.salaAbierta,
+      esperaBotS: bots && S.cfg.botsActivos && S.cfg.botsContraPersonas ? Math.round(ESPERA_TERCERO_MS / 1000) : null };
   }
   function ranking() {
     return Object.values(S.usuarios).filter(u => u.stats.jugadas > 0)
@@ -292,8 +309,27 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
     for (const p of Object.values(S.partidas)) porEstado[p.estado] = (porEstado[p.estado] || 0) + 1;
     return { version: VERSION, usuarios: Object.keys(S.usuarios).length, partidas: porEstado, cola: S.cola.length,
       cuadre: { activo: R.r2(activo), pasivos: R.r2(pasivos), ingresos: R.r2(ingresos), cuadra: Math.abs(activo - pasivos - ingresos) < 0.001, descuadres },
-      ingresos: R.reporteIngresos(S.libro), advertencias: S.advertencias.slice(-50), precios: precios.estado(), duracionMin: S.cfg.duracionMin,
-      asientos: S.libro.slice(-30), bots: bots ? { ...bots.resumen(), resultadoNetoUSD: netoBots(saldos) } : null };
+      ingresos: R.reporteIngresos(S.libro), advertencias: S.advertencias.slice(-50).map(a => ({ t: a.t, respuesta: a.respuesta, alias: (S.usuarios[a.usuario] || {}).alias || '' })), precios: precios.estado(), duracionMin: S.cfg.duracionMin,
+      asientos: S.libro.slice(-30), bots: bots ? { ...bots.resumen(), resultadoNetoUSD: netoBots(saldos) } : null,
+      analizador: lector.resumen(), config: { ...S.cfg }, usuariosLista: listaUsuarios(saldos), partidasLista: listaPartidas() };
+  }
+  function listaUsuarios(saldos) {
+    return Object.values(S.usuarios).filter(u => !u.bot).map(u => ({ alias: u.alias, pais: u.pais, saldo: u.saldo, jugadas: u.stats.jugadas, ganadas: u.stats.ganadas,
+      neto: u.stats.neto, suspendido: !!u.suspendido, enLinea: !!(sse[u.id] && sse[u.id].size), creado: u.creado })).sort((a, b) => b.creado - a.creado);
+  }
+  function listaPartidas() {
+    const t = ahora();
+    const vivas = Object.values(S.partidas).filter(p => p.estado === 'en_curso').map(p => {
+      const pr = precios.ultimo[p.activo];
+      return { id: p.id, activo: p.activo, estado: p.estado, t0: p.t0, tFin: p.tFin, restanteS: Math.max(0, Math.round((p.tFin - t) / 1000)),
+        jugadores: p.jugadores.map(j => ({ alias: j.alias, bot: esBot(j.id), ops: j.ops.length + j.posiciones.length, crecimiento: pr ? R.r2(R.crecimiento(j, pr.p) * 100) : 0 })) };
+    });
+    const nombre = id => (S.usuarios[id] || {}).alias || id;
+    const recientes = [...Object.values(S.partidas).filter(p => p.estado !== 'en_curso').map(p => ({ id: p.id, activo: p.activo, estado: p.estado, t0: p.t0,
+      caso: p.resultado ? p.resultado.caso : p.motivo, ganador: p.resultado && p.resultado.ganador ? nombre(p.resultado.ganador) : null, jugadores: p.jugadores.map(j => j.alias) })),
+      ...S.historial.slice(-40).map(h => ({ id: h.id, activo: h.activo, estado: h.estado, t0: h.t0, caso: h.caso, ganador: h.pagos ? nombre(Object.keys(h.pagos).find(k => h.pagos[k] > 2.5) || '') : null, jugadores: h.jugadores.map(nombre) }))]
+      .sort((a, b) => b.t0 - a.t0).slice(0, 40);
+    return { vivas, recientes };
   }
 
   // ---- HTTP ----
@@ -323,7 +359,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
         const u = bt && bt.exp > ahora() ? S.usuarios[bt.id] : null;
         if (!u) return enviar(res, 401, { error: 'Sesión no válida' });
         if (sse[u.id] && sse[u.id].size >= 3) return enviar(res, 429, { error: 'Máximo 3 pestañas abiertas' });
-        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-store, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
         res.write('retry: 2000\n\n');
         (sse[u.id] = sse[u.id] || new Set()).add(res);
         for (const p of activasDe(u.id)) { const j = p.jugadores.find(x => x.id === u.id); j.desconectadoDesde = null; }
@@ -339,9 +375,33 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
         const valida = adminKey && dada.length === real.length && crypto.timingSafeEqual(dada, real);
         if (!valida) { if (!cuota(ipDe(req), 'admin', 5, 60e3)) return enviar(res, 429, { error: 'Demasiados intentos' }); return enviar(res, 403, { error: 'Clave de administrador' }); }
         if (r === '/api/admin/resumen') return enviar(res, 200, resumenAdmin());
+        if (r === '/api/admin/libro') return enviar(res, 200, { libro: S.libro, usuarios: Object.fromEntries(Object.values(S.usuarios).map(u => [u.id, { alias: u.alias, pais: u.pais, bot: !!u.bot }])) });
+        if (req.method !== 'POST') return enviar(res, 404, { error: 'ruta' });
         const b = await leerCuerpo(req);
         if (r === '/api/admin/duracion') { const m = Number(b.minutos); if (![5, 10, 15, 30].includes(m)) return enviar(res, 400, { error: '5, 10, 15 o 30' }); aplicarDuracion(m); sucio = true; return enviar(res, 200, { ok: true, duracionMin: m }); }
-        if (r === '/api/admin/recargar') { const u = Object.values(S.usuarios).find(x => x.alias === b.alias); const m = Number(b.monto); if (!u || !(m > 0 && m <= 100)) return enviar(res, 400, { error: 'alias o monto' }); recargar(u, m, 'Recarga de prueba (admin)'); return enviar(res, 200, { ok: true, saldo: u.saldo }); }
+        if (r === '/api/admin/config') {
+          if (b.duracionMin !== undefined && ![5, 10, 15, 30].includes(Number(b.duracionMin))) return enviar(res, 400, { error: 'Duración: 5, 10, 15 o 30' });
+          if (b.partidasBots !== undefined && !(Number.isInteger(Number(b.partidasBots)) && Number(b.partidasBots) >= 0 && Number(b.partidasBots) <= 3)) return enviar(res, 400, { error: 'Partidas de bots: 0 a 3' });
+          for (const k of ['salaAbierta', 'botsActivos', 'botsContraPersonas']) if (b[k] !== undefined && typeof b[k] !== 'boolean') return enviar(res, 400, { error: k + ' debe ser sí o no' });
+          // Todo validado: ahora se aplica
+          if (b.duracionMin !== undefined) aplicarDuracion(Number(b.duracionMin));
+          if (b.partidasBots !== undefined) S.cfg.partidasBots = Number(b.partidasBots);
+          for (const k of ['salaAbierta', 'botsActivos', 'botsContraPersonas']) if (b[k] !== undefined) S.cfg[k] = b[k];
+          if (S.cfg.salaAbierta === false) S.cola = [];          // al cerrar la sala se vacía la espera (no se cobró nada)
+          sucio = true; log('Panel: configuración ' + JSON.stringify(S.cfg)); return enviar(res, 200, { ok: true, config: S.cfg });
+        }
+        if (r === '/api/admin/anular') {
+          const p = S.partidas[b.partida];
+          if (!p || p.estado !== 'en_curso') return enviar(res, 400, { error: 'Esa partida no está en curso' });
+          anular(p, 'anulada desde el panel'); return enviar(res, 200, { ok: true });
+        }
+        if (r === '/api/admin/suspender') {
+          const u = Object.values(S.usuarios).find(x => x.alias === b.alias && !x.bot);
+          if (!u) return enviar(res, 400, { error: 'Alias no encontrado' });
+          u.suspendido = b.suspendido === true; if (u.suspendido) S.cola = S.cola.filter(c => c.id !== u.id);
+          sucio = true; return enviar(res, 200, { ok: true, suspendido: u.suspendido });
+        }
+        if (r === '/api/admin/recargar') { const u = Object.values(S.usuarios).find(x => x.alias === b.alias && !x.bot); const m = Number(b.monto); if (!u || !(m > 0 && m <= 100)) return enviar(res, 400, { error: 'alias o monto' }); recargar(u, m, 'Recarga de prueba (admin)'); return enviar(res, 200, { ok: true, saldo: u.saldo }); }
         return enviar(res, 404, { error: 'ruta' });
       }
       if (req.method !== 'POST') return enviar(res, 404, { error: 'ruta' });
@@ -361,6 +421,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
       let x;
       if (r === '/api/boleto' && sse[u.id] && sse[u.id].size >= 3) return enviar(res, 429, { error: 'Máximo 3 pestañas abiertas', pestanas: true });
       if (r === '/api/boleto') { const k = crypto.randomBytes(18).toString('hex'); tickets[k] = { id: u.id, exp: ahora() + 60e3 }; for (const [kk, v] of Object.entries(tickets)) if (v.exp < ahora()) delete tickets[kk]; x = { boleto: k }; }
+      else if (r === '/api/analisis') x = analisisPara(u, b.partida);
       else if (r === '/api/buscar') x = buscar(u);
       else if (r === '/api/cancelar') x = cancelar(u);
       else if (r === '/api/orden') x = orden(u, b);

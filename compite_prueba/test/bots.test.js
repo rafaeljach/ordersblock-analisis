@@ -55,7 +55,7 @@ ok++;
   // Una persona sola: a los 15 s (de reloj de la partida) juega con un bot
   const tok = (await P('registro', { alias: 'Probador', pais: 'CO', mayor18: true })).token;
   await P('buscar', {}, tok);
-  let conHumano = null, maxEntreBots = 0, maxPorBot = 0;
+  let conHumano = null, maxEntreBots = 0, maxPorBot = 0, analisisProbado = false;
   const fin = Date.now() + SEG * 1000;
   let mitad = false;
   while (Date.now() < fin) {
@@ -64,6 +64,17 @@ ok++;
     maxEntreBots = Math.max(maxEntreBots, entreBots);
     for (const b of s.S.bots.lista) maxPorBot = Math.max(maxPorBot, vivas.filter(p => p.jugadores.some(j => j.id === b.id)).length);
     if (!conHumano) conHumano = vivas.find(p => p.jugadores.some(j => j.alias === 'Probador'));
+    if (conHumano && !analisisProbado && conHumano.estado === 'en_curso' && !caido) {
+      const antes = llamadas.length;
+      let a1 = await P('analisis', { partida: conHumano.id }, tok);
+      for (let k = 0; k < 20 && a1.fuente !== 'analizador'; k++) { await espera(100); a1 = await P('analisis', { partida: conHumano.id }, tok); }
+      const a2 = await P('analisis', { partida: conHumano.id }, tok);
+      eq('jugador ve el análisis del analizador', a1.ok && a1.fuente === 'analizador' && ['prediccion', 'plan'].includes(a1.detalle.tipo), true);
+      eq('misma lectura sin consultas extra', a2.fuente === 'analizador' && llamadas.length - antes <= 1, true);
+      if (a1.detalle.tipo === 'plan') eq('niveles del oro llevados a PAXG', Math.abs(a1.detalle.entrada - (s.precios.ultimo.ORO ? s.precios.ultimo.ORO.p : a1.detalle.entrada)) < 50, true);
+      eq('ajeno no ve partidas de otros', (await P('analisis', { partida: 'pnoexiste' }, tok)).error, 'Partida no encontrada');
+      analisisProbado = true;
+    }
     // A mitad de la prueba el analizador se cae: los bots deben seguir con el respaldo
     if (!mitad && Date.now() > fin - SEG * 500) { mitad = true; caido = true; }
     await espera(250);
@@ -75,6 +86,7 @@ ok++;
   const r = s.resumenAdmin();
   const todas = [...Object.values(s.S.partidas), ...s.S.historial];
   const bloques = Math.ceil((ahora() - base) / (30 * 60e3)) + 1;
+  eq('se probó el análisis del jugador', analisisProbado, true);
   eq('persona sola juega con un bot', !!conHumano && conHumano.jugadores.some(j => s.S.usuarios[j.id].bot), true);
   eq('máximo 3 partidas entre bots a la vez', maxEntreBots <= 3 && maxEntreBots >= 1, true);
   eq('un bot nunca en más de 2 partidas', maxPorBot <= 2, true);
@@ -87,13 +99,13 @@ ok++;
   eq('ingresos de bots aparte', r.ingresos.totalPersonas < r.ingresos.total && Object.keys(r.ingresos.bots).length > 0, true);
   eq('el país BOT no cuenta como internacional', r.ingresos.porPais.BOT > 0 && !Object.keys(r.ingresos.internacional).length || r.ingresos.totalPersonas >= 0, true);
   eq('aprendieron (evolución)', r.bots.cambios.length >= 1, true);
-  eq('midió aciertos del analizador', r.bots.analizador.total >= 1, true);
-  eq('respaldo cuando el analizador cae', r.bots.analizador.errores >= 1, true);
+  eq('midió aciertos del analizador', r.analizador.total >= 1, true);
+  eq('respaldo cuando el analizador cae', r.analizador.errores >= 1, true);
   eq('ninguna partida pasada de su hora', todas.every(p => p.estado !== 'en_curso' || p.tFin > ahora() - 60e3 * V / 60), true);
   const humanos = Object.values(s.S.usuarios).filter(u => !u.bot);
   eq('advertencias solo a personas', s.S.advertencias.every(a => !s.S.usuarios[a.usuario].bot), true);
   console.log('   partidas:', todas.length, '· consultas BTC/oro:', btc, oro, '· bloques:', bloques, '· cambios de genoma:', r.bots.cambios.length,
-    '· acierto analizador:', r.bots.analizador.aciertoPct, '% de', r.bots.analizador.total, '· generación', r.bots.generacion);
+    '· acierto analizador:', r.analizador.aciertoPct, '% de', r.analizador.total, '· generación', r.bots.generacion);
   console.log('   ingresos personas:', r.ingresos.totalPersonas, '· bots:', JSON.stringify(r.ingresos.bots));
   s.parar(); analizador.close(); try { fs.unlinkSync(archivo); } catch (e) {}
   console.log('bots: ' + ok + ' bien, ' + mal + ' mal');

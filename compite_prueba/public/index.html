@@ -51,6 +51,14 @@ td.n,th.n{text-align:right}
 .hide{display:none!important}
 .fuente{position:absolute;left:8px;top:6px;font-size:12px;color:var(--dim);background:#091312cc;padding:2px 6px;border-radius:4px}
 .aviso{background:#3a2a10;border:1px solid var(--gold);color:#ffe6a6;border-radius:8px;padding:8px 10px;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-bottom:12px}
+.kpi .v{font-size:clamp(22px,6vw,30px);font-weight:800;white-space:nowrap}
+.ok{border-color:var(--buy)}.bad{border-color:var(--sell)}
+.ctl{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:8px 12px;align-items:center}
+.scroll{overflow-x:auto;max-width:100%}
+.scroll table td,.scroll table th{white-space:nowrap}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;background:#0f1e1c;color:var(--dim);white-space:nowrap}
+@media(max-width:600px){.ctl{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.pulse{animation:p 1.2s ease-in-out infinite}@keyframes p{50%{opacity:.5}}}
 </style>
 </head>
@@ -93,10 +101,16 @@ td.n,th.n{text-align:right}
         <div id="nuevaPartida" class="aviso hide" style="margin-bottom:8px" aria-live="polite"></div>
         <div class="fig"><canvas id="cv" role="img" aria-label="Gráfico de velas del activo de la partida"></canvas><span class="fuente" id="fuente">Conectando…</span></div>
         <div class="row" style="margin-top:8px"><div class="chips" id="tfs"><button class="chip" data-tf="1">1m</button><button class="chip" data-tf="5">5m</button><button class="chip" data-tf="15">15m</button></div><div class="num" style="text-align:right"><b id="activo">—</b> <span id="precio">—</span></div></div>
+        <p class="dim" id="diag" style="font-size:13px;margin:6px 0 0"></p>
       </div>
       <div>
         <div class="card"><div class="row"><div><div class="dim">Tiempo</div><div class="reloj num" id="reloj">—</div></div><div><div class="dim">Tu saldo</div><div class="reloj num" id="equity">—</div><div class="dim num" id="libre"></div></div></div>
           <div class="marcador" id="marcador"></div></div>
+        <div class="card" id="cardAnalisis">
+          <div class="row"><h2 style="margin:0">Nuestro algoritmo</h2><button id="bAnalisis" class="buy" style="flex:0 0 auto">Ver análisis</button></div>
+          <div id="analisis" aria-live="polite" class="dim" style="margin-top:8px">Gratis e ilimitado durante la partida. Es el mismo análisis para todos los jugadores y se renueva cada 30 minutos.</div>
+          <p class="dim" style="font-size:13px;margin:8px 0 0">Análisis, no asesoría. Tú decides si operas.</p>
+        </div>
         <div class="card" id="panelOrden">
           <div id="algoAviso" class="aviso hide">Estuviste desconectado: nuestro algoritmo analizó y operó por ti.</div>
           <div class="dim">Monto de cada operación, sobre tu saldo libre (apalancamiento x30)</div>
@@ -111,11 +125,34 @@ td.n,th.n{text-align:right}
     </div>
   </section>
 
-  <section id="vAdmin" class="hide card">
-    <h2>Administración de la prueba</h2>
-    <div class="row"><input id="akey" type="password" placeholder="Clave de administrador" autocomplete="off"><button id="bAdm" style="flex:0 0 auto">Ver</button></div>
-    <div class="row" style="margin-top:8px"><span class="dim">Duración de partida:</span><button class="chip" data-m="5">5 min</button><button class="chip" data-m="10">10 min</button><button class="chip" data-m="15">15 min</button><button class="chip" data-m="30">30 min</button></div>
-    <pre id="adm" style="white-space:pre-wrap;font-size:13px"></pre>
+  <section id="vAdmin" class="hide">
+    <div class="card">
+      <h2>Panel de control de la prueba</h2>
+      <form id="fAdm" class="row"><input id="akey" type="password" placeholder="Clave de administrador" autocomplete="off"><button id="bAdm" class="buy" style="flex:0 0 auto">Entrar</button></form>
+      <p class="dim" id="admEstado" aria-live="polite"></p>
+    </div>
+    <div id="admTodo" class="hide">
+      <div class="card"><h2>Controles</h2>
+        <div class="ctl">
+          <span>Sala para personas</span><div class="chips" data-cfg="salaAbierta"><button class="chip" data-v="true">Abierta</button><button class="chip" data-v="false">Cerrada</button></div>
+          <span>Bots</span><div class="chips" data-cfg="botsActivos"><button class="chip" data-v="true">Encendidos</button><button class="chip" data-v="false">Apagados</button></div>
+          <span>Bots contra personas</span><div class="chips" data-cfg="botsContraPersonas"><button class="chip" data-v="true">Sí</button><button class="chip" data-v="false">No</button></div>
+          <span>Partidas entre bots a la vez</span><div class="chips" data-cfg="partidasBots"><button class="chip" data-v="0">0</button><button class="chip" data-v="1">1</button><button class="chip" data-v="2">2</button><button class="chip" data-v="3">3</button></div>
+          <span>Duración de partida</span><div class="chips" data-cfg="duracionMin"><button class="chip" data-v="5">5 min</button><button class="chip" data-v="10">10 min</button><button class="chip" data-v="15">15 min</button><button class="chip" data-v="30">30 min</button></div>
+        </div>
+        <p class="dim">Cerrar la sala vacía la espera; las partidas en curso terminan normal. Apagar los bots no corta sus partidas en curso. Suspender a alguien le impide buscar y abrir operaciones; sí puede cerrar las que tiene abiertas.</p>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="card"><h2>Partidas en curso</h2><div class="scroll"><table><thead><tr><th>Activo</th><th>Jugadores</th><th class="n">Queda</th><th></th></tr></thead><tbody id="aVivas"></tbody></table></div></div>
+      <div class="card"><h2>Personas</h2><input id="aBuscar" placeholder="Buscar alias" autocomplete="off" style="margin-bottom:8px">
+        <div class="scroll"><table><thead><tr><th>Alias</th><th>País</th><th class="n">Saldo</th><th class="n">Jugadas</th><th class="n">Ganadas</th><th class="n">Neto</th><th></th><th></th></tr></thead><tbody id="aUsuarios"></tbody></table></div></div>
+      <div class="card"><h2>Bots</h2><p class="dim" id="aBotsInfo"></p><div class="scroll"><table><thead><tr><th>Bot</th><th class="n">Gen.</th><th class="n">Partidas</th><th class="n">Ganadas</th><th class="n">Neto medio</th><th>Cómo juega</th></tr></thead><tbody id="aBots"></tbody></table></div></div>
+      <div class="card"><h2>Partidas recientes</h2><div class="scroll"><table><thead><tr><th>Hora</th><th>Activo</th><th>Jugadores</th><th>Resultado</th></tr></thead><tbody id="aRecientes"></tbody></table></div></div>
+      <div class="card"><h2>Contabilidad</h2>
+        <div class="row" style="margin-bottom:8px"><button id="bCsvLibro">Descargar libro (CSV)</button><button id="bCsvIngresos">Descargar ingresos (CSV)</button></div>
+        <div class="scroll"><table><thead><tr><th class="n">N.º</th><th>Hora</th><th>Concepto</th><th>Cuenta</th><th class="n">Debe</th><th class="n">Haber</th></tr></thead><tbody id="aAsientos"></tbody></table></div></div>
+      <div class="card"><h2>Advertencias aceptadas</h2><div id="aAdv" class="dim"></div></div>
+    </div>
   </section>
 </main>
 
@@ -188,7 +225,10 @@ async function cargarHistoria(a) {
 
 // ---- eventos del servidor (estado de partidas y precio de respaldo) ----
 let es = null, esperaRe = 1000, reTimer = null;
-function reintentar() { clearTimeout(reTimer); $('hdr').textContent = 'Reconectando…'; reTimer = setTimeout(conectarEventos, esperaRe); esperaRe = Math.min(esperaRe * 2, 30e3); }
+let ultimoEstado = 0, estadoServidor = 'conectando';
+function reintentar() { clearTimeout(reTimer); estadoServidor = 'reconectando'; reTimer = setTimeout(conectarEventos, esperaRe); esperaRe = Math.min(esperaRe * 2, 30e3); }
+// Solo se avisa si de verdad pasan 4 s sin noticias del servidor (Cloudflare corta y se reconecta solo).
+setInterval(() => { if (token && est && Date.now() - ultimoEstado > 4000) $('hdr').textContent = 'Reconectando…'; }, 1000);
 async function conectarEventos() {
   if (es) { es.close(); es = null; }
   if (!token) return;
@@ -201,7 +241,7 @@ async function conectarEventos() {
   es.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.tipo === 'precio') { for (const [a, x] of Object.entries(m.precios)) if (x && Date.now() - (ultimoDirecto[a] || 0) > 5e3) tick(a, x.p, x.t, null); }
-    if (m.tipo === 'estado') { desfase = m.t - Date.now(); est = m; pintar(); }
+    if (m.tipo === 'estado') { desfase = m.t - Date.now(); est = m; ultimoEstado = Date.now(); estadoServidor = 'en vivo'; pintar(); }
   };
 }
 
@@ -299,6 +339,8 @@ function pintarVivo() {
   setHTML($('marcador'), [...p.jugadores].sort((a, b) => b.crecimiento - a.crecimiento).map(j => '<div class="jug' + (j.yo ? ' yo' : '') + '"><span>' + esc(j.alias) + (j.yo ? ' (tú)' : '') + (j.bot ? ' (bot)' : '') + (j.algoritmo ? ' · algoritmo' : '') + (j.perdio ? ' · Perdió' : '') + '</span><span class="num ' + (j.crecimiento > 0 ? 'pos' : j.crecimiento < 0 ? 'neg' : '') + '">' + (j.crecimiento > 0 ? '+' : '') + j.crecimiento.toFixed(2) + ' % · ' + j.ops + ' op</span></div>').join(''));
   const fresco = Date.now() - (ultimoDirecto[p.activo] || 0) < 5e3;
   $('fuente').textContent = fresco ? 'Precio directo: ' + fuenteDirecta[p.activo] : 'Precio por el servidor (respaldo)';
+  const ws = n => { const w = sockets[n]; if (!w) return 'sin abrir'; if (w.readyState !== 1) return ['conectando', 'abierto', 'cerrando', 'cerrado'][w.readyState] || '—'; return Date.now() - (ultimoMsg[n] || 0) < 6e3 ? 'en vivo' : 'sin datos'; };
+  $('diag').textContent = 'Conexión: Coinbase ' + ws('Coinbase') + ' · Kraken ' + ws('Kraken') + ' · servidor ' + (Date.now() - ultimoEstado < 4000 ? 'en vivo' : estadoServidor);
   $('nOps').textContent = yo.historial.length + yo.posiciones.length;
   $('libre').textContent = 'Libre: ' + usd(yo.libre);
   $('bCompra').textContent = 'Comprar ' + NOMBRE[p.activo]; $('bVenta').textContent = 'Vender ' + NOMBRE[p.activo];
@@ -314,7 +356,7 @@ function pintarVivo() {
   document.querySelectorAll('#tfs .chip').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.tf === tf)));
   document.querySelectorAll('#pcts .chip').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.p === pct)));
 }
-function abrirPartida(pid) { pidVista = pid; vista = 'partida'; $('nuevaPartida').classList.add('hide'); const p = partidaVista(); if (p) cargarHistoria(p.activo); mostrar(); pintarVivo(); dibujar(); }
+function abrirPartida(pid) { if (pid !== analisisPid) { analisisVisible = false; $('analisis').textContent = 'Gratis e ilimitado durante la partida. Es el mismo análisis para todos los jugadores y se renueva cada 30 minutos.'; } pidVista = pid; vista = 'partida'; $('nuevaPartida').classList.add('hide'); const p = partidaVista(); if (p) cargarHistoria(p.activo); mostrar(); pintarVivo(); dibujar(); }
 function resultado(p) {
   $('mRes').classList.remove('hide');
   const yo = p.jugadores.find(j => j.yo), r = p.resultado;
@@ -324,6 +366,26 @@ function resultado(p) {
   $('resTab').innerHTML = r.orden.map((o, i) => '<tr><td>' + (i + 1) + '. ' + esc(o.alias) + ((p.jugadores.find(j => j.alias === o.alias) || {}).bot ? ' (bot)' : '') + (o.perdio ? ' · Perdió' : '') + '</td><td class="n num">' + (o.crecimiento > 0 ? '+' : '') + o.crecimiento.toFixed(2) + ' %</td></tr>').join('');
   $('bResOk').focus();
 }
+// ---- Nuestro algoritmo (la lectura del analizador del bloque) ----
+let analisisVisible = false, analisisPid = null;
+const fmt = (x, a) => x === null || x === undefined ? '—' : Number(x).toFixed(a === 'ORO' ? 2 : 1);
+async function verAnalisis() {
+  const p = partidaVista(); if (!p) return;
+  analisisVisible = true; analisisPid = p.id;
+  const r = await api('analisis', { partida: p.id });
+  if (!analisisVisible || analisisPid !== pidVista) return;     // cambió de partida mientras llegaba: no se mezcla
+  const el = $('analisis');
+  if (r.error) { el.textContent = r.error; return; }
+  const d = r.detalle || {}, min = Math.max(1, Math.round(r.proximaMs / 60e3));
+  let h;
+  if (d.tipo === 'prediccion') h = '<b class="' + (d.direccion === 'ARRIBA' ? 'pos' : 'neg') + '">' + esc(d.direccion) + ' ' + esc(d.probabilidadPct) + ' %</b> para el cierre del bloque' + (d.venceUtc ? ' (' + esc(d.venceUtc) + ')' : '') + (d.conviccion ? ' · convicción ' + esc(d.conviccion).toLowerCase() : '') + '.';
+  else if (d.tipo === 'plan') h = '<b class="' + (d.direccion === 'COMPRA' ? 'pos' : 'neg') + '">' + esc(d.direccion) + '</b> · entrada ' + esc(fmt(d.entrada, r.activo)) + ' · stop ' + esc(fmt(d.sl, r.activo)) + ' · objetivo ' + esc(fmt(d.tp, r.activo)) + (d.probObjetivoPct !== null && d.probObjetivoPct !== undefined ? ' · ' + esc(d.probObjetivoPct) + ' % de tocar el objetivo antes que el stop' : '') + '.' + (d.ajusteContado ? '<br><span style="font-size:13px">Niveles llevados al precio del oro de la partida (PAXG).</span>' : '');
+  else h = 'Lectura de respaldo: <b>' + esc(d.direccion || 'sin dirección') + '</b>. ' + (r.sinAnalizador ? 'El análisis completo no está conectado en este servidor.' : r.pendiente ? 'El análisis completo está llegando; vuelve a tocar en unos segundos.' : 'El análisis completo no respondió en este bloque.');
+  el.innerHTML = h + '<br><span style="font-size:13px">Nueva lectura en ' + min + ' min.</span>';
+}
+$('bAnalisis').onclick = verAnalisis;
+setInterval(() => { const p = partidaVista(); if (analisisVisible && vista === 'partida' && p && p.id === analisisPid && p.estado === 'en_curso') verAnalisis(); }, 60e3);
+
 async function rank() {
   try { const r = await (await fetch('/api/ranking')).json();
     setHTML($('rank'), r.length ? r.map(x => '<tr><td>' + esc(x.alias) + (x.bot ? ' (bot)' : '') + '</td><td class="n num">' + x.ganadas + '</td><td class="n num">' + x.jugadas + '</td><td class="n num">' + x.neto.toFixed(2) + '</td><td class="n num">' + (x.mejor === null ? '—' : x.mejor.toFixed(2)) + '</td></tr>').join('') : '<tr><td colspan="5" class="dim">Todavía no hay partidas terminadas.</td></tr>');
@@ -360,14 +422,98 @@ async function ordenar(accion, dir, posicion) {
 $('bCompra').onclick = () => ordenar('abrir', 1);
 $('bVenta').onclick = () => ordenar('abrir', -1);
 $('abiertas').onclick = e => { const b = e.target.closest('[data-cerrar]'); if (b && !b.disabled) ordenar('cerrar', null, +b.dataset.cerrar); };
-// administración
-async function adm(r, b) {
-  const res = await fetch('/api/admin/' + r, { method: b ? 'POST' : 'GET', headers: { 'x-admin-key': $('akey').value, 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
-  $('adm').textContent = JSON.stringify(await res.json(), null, 2);
+// ---- panel de control ----
+let claveAdm = '', admTimer = null, admDatos = null;
+const hora = t => new Date(t).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' });
+const fechaHora = t => new Date(t).toLocaleString('es-CO', { timeZone: 'America/Bogota' });
+const num = x => (Math.round(x * 100) / 100).toFixed(2);
+async function adm(ruta, cuerpo) {
+  let res;
+  try { res = await fetch('/api/admin/' + ruta, { method: cuerpo ? 'POST' : 'GET', headers: { 'x-admin-key': claveAdm, 'content-type': 'application/json' }, body: cuerpo ? JSON.stringify(cuerpo) : undefined }); }
+  catch (e) { return { error: 'Sin conexión' }; }
+  const j = await res.json().catch(() => ({ error: 'Sin respuesta' }));
+  if (res.status === 403 || res.status === 429) { claveAdm = ''; clearInterval(admTimer); $('admTodo').classList.add('hide'); }
+  return j;
 }
-$('bAdm').onclick = () => adm('resumen');
-document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => adm('duracion', { minutos: +b.dataset.m }));
-addEventListener('hashchange', mostrar);
+async function refrescarAdm() {
+  const d = await adm('resumen');
+  if (d.error) { $('admEstado').textContent = d.error; return; }
+  admDatos = d; $('admTodo').classList.remove('hide');
+  $('admEstado').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-CO') + ' · se refresca cada 5 s · versión ' + d.version;
+  pintarAdm(d);
+}
+function pintarAdm(d) {
+  const c = d.config;
+  document.querySelectorAll('[data-cfg]').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', String(String(c[g.dataset.cfg]) === b.dataset.v))));
+  const ing = d.ingresos, b = d.bots, pr = d.precios, cu = d.cuadre;
+  const suma = o => Object.values(o).reduce((a, x) => a + x, 0);
+  const kp = [
+    ['Cuadre contable', cu.cuadra && !cu.descuadres.length ? 'Cuadra' : 'NO cuadra', 'Activo ' + num(cu.activo) + ' · pasivos ' + num(cu.pasivos) + ' · ingresos ' + num(cu.ingresos) + (cu.descuadres.length ? ' · revisar: ' + cu.descuadres.join(', ') : ''), cu.cuadra && !cu.descuadres.length ? 'ok' : 'bad'],
+    ['Ingresos de personas', num(ing.totalPersonas) + ' USD', 'Nacional ' + num(suma(ing.nacional)) + ' · internacional ' + num(suma(ing.internacional)), ''],
+    ['Bots', b ? (b.resultadoNetoUSD >= 0 ? '+' : '') + num(b.resultadoNetoUSD) + ' USD' : 'Apagados', b ? 'Resultado neto de los bots · generación ' + b.generacion + ' · ingresos de partidas de bots ' + num(suma(ing.bots)) : '', ''],
+    ['Analizador (30 min)', d.analizador.aciertoPct !== null ? d.analizador.aciertoPct + ' %' : '—', 'Aciertos ' + d.analizador.aciertos + ' de ' + d.analizador.total + ' · consultas ' + d.analizador.consultas + ' · errores ' + d.analizador.errores + ' · fuente ' + (d.analizador.fuenteActual || '—'), ''],
+    ['Personas', String(d.usuariosLista.length), d.usuariosLista.filter(u => u.enLinea).length + ' en línea · ' + d.cola + ' esperando', ''],
+    ['Precios', 'BTC ' + (pr.ultimo.BTC ? pr.ultimo.BTC.p.toFixed(1) : '—'), 'BTC: ' + (pr.ultimo.BTC ? pr.ultimo.BTC.fuente : '—') + ', ' + pr.cambiosUltimoMinuto.BTC + '/min · Oro ' + (pr.ultimo.ORO ? pr.ultimo.ORO.p.toFixed(2) + ' (' + pr.ultimo.ORO.fuente + ', ' + pr.cambiosUltimoMinuto.ORO + '/min)' : '—'), '']
+  ];
+  setHTML($('kpis'), kp.map(k => '<div class="card kpi ' + k[3] + '"><div class="dim">' + esc(k[0]) + '</div><div class="v">' + esc(k[1]) + '</div><div class="dim">' + esc(k[2]) + '</div></div>').join(''));
+  const jug = js => js.map(j => esc(j.alias) + (j.bot ? ' <span class="tag">bot</span>' : '') + ' <span class="num ' + (j.crecimiento > 0 ? 'pos' : j.crecimiento < 0 ? 'neg' : '') + '">' + (j.crecimiento > 0 ? '+' : '') + j.crecimiento.toFixed(2) + ' %</span>').join('<br>');
+  setHTML($('aVivas'), d.partidasLista.vivas.length ? d.partidasLista.vivas.map(p => '<tr><td>' + esc(NOMBRE[p.activo]) + '</td><td>' + jug(p.jugadores) + '</td><td class="n num">' + Math.floor(p.restanteS / 60) + ':' + String(p.restanteS % 60).padStart(2, '0') + '</td><td><button data-anular="' + esc(p.id) + '">Anular</button></td></tr>').join('') : '<tr><td colspan="4" class="dim">No hay partidas en curso.</td></tr>');
+  const q = $('aBuscar').value.trim().toLowerCase();
+  const us = d.usuariosLista.filter(u => !q || u.alias.toLowerCase().includes(q));
+  setHTML($('aUsuarios'), us.length ? us.map(u => '<tr><td>' + esc(u.alias) + (u.enLinea ? ' <span class="tag">en línea</span>' : '') + (u.suspendido ? ' <span class="tag">suspendido</span>' : '') + '</td><td>' + esc(u.pais) + '</td><td class="n num">' + num(u.saldo) + '</td><td class="n num">' + u.jugadas + '</td><td class="n num">' + u.ganadas + '</td><td class="n num">' + num(u.neto) + '</td><td><button data-recargar="' + esc(u.alias) + '">+50</button></td><td><button data-suspender="' + esc(u.alias) + '" data-s="' + (!u.suspendido) + '">' + (u.suspendido ? 'Activar' : 'Suspender') + '</button></td></tr>').join('') : '<tr><td colspan="8" class="dim">Nadie se ha registrado todavía.</td></tr>');
+  if (b) {
+    $('aBotsInfo').textContent = 'Aprenden cada 12 partidas: el que menos gana copia al que más gana, con pequeños cambios.' + (b.cambios.length ? ' Último cambio: ' + b.cambios[b.cambios.length - 1].reemplazado + ' aprendió de ' + b.cambios[b.cambios.length - 1].copiaDe + '.' : '');
+    setHTML($('aBots'), b.bots.map(x => '<tr><td>' + esc(x.alias) + '</td><td class="n num">' + x.gen + '</td><td class="n num">' + x.partidas + '</td><td class="n num">' + x.ganadas + '</td><td class="n num">' + (x.netoMedioUSD === null ? '—' : num(x.netoMedioUSD)) + '</td><td class="dim">entra desde ' + x.genoma.umbral + ' % · ' + x.genoma.pct + ' % del saldo · objetivo ' + x.genoma.tp + ' % · stop ' + x.genoma.sl + ' %' + (x.genoma.pesoHumanos ? ' · mira personas ' + Math.round(x.genoma.pesoHumanos * 100) + ' %' : '') + (x.genoma.contra ? ' · contrario' : '') + '</td></tr>').join(''));
+  } else { $('aBotsInfo').textContent = 'Los bots no están activos en este servidor.'; setHTML($('aBots'), ''); }
+  const caso = { normal: 'ganó', todos_negativos: 'ganó (todos en negativo)', solo_uno_opero: 'ganó (solo él operó)', nadie_opero: 'nadie operó', todos_perdieron: 'todos llegaron a cero' };
+  const textoCaso = k => { const [base, extra] = String(k || '').split('+'); return (caso[base] || base) + (extra === 'algoritmo' ? ' con el algoritmo' : ''); };
+  setHTML($('aRecientes'), d.partidasLista.recientes.length ? d.partidasLista.recientes.map(p => '<tr><td class="num">' + hora(p.t0) + '</td><td>' + esc(NOMBRE[p.activo] || p.activo) + '</td><td>' + p.jugadores.map(esc).join(', ') + '</td><td>' + (p.estado === 'anulada' ? 'anulada (' + esc(p.caso || '') + ')' : esc((p.ganador ? p.ganador + ' ' : '') + textoCaso(p.caso))) + '</td></tr>').join('') : '<tr><td colspan="4" class="dim">Todavía no termina ninguna partida.</td></tr>');
+  setHTML($('aAsientos'), d.asientos.slice().reverse().map(a => a.lineas.map((l, i) => '<tr><td class="n num">' + (i ? '' : a.n) + '</td><td class="num">' + (i ? '' : hora(a.t)) + '</td><td>' + (i ? '' : esc(a.concepto)) + '</td><td>' + esc(l.cuenta) + (l.origen ? ' <span class="tag">' + esc(l.origen) + '</span>' : '') + '</td><td class="n num">' + (l.debe ? num(l.debe) : '') + '</td><td class="n num">' + (l.haber ? num(l.haber) : '') + '</td></tr>').join('')).join(''));
+  setHTML($('aAdv'), d.advertencias.length ? d.advertencias.slice().reverse().map(a => esc(fechaHora(a.t)) + ' · ' + esc(a.alias || '') + ' · ' + (a.respuesta === 'acepto_seguir' ? 'aceptó seguir' : 'salió')).join('<br>') : 'Ninguna todavía.');
+}
+$('fAdm').addEventListener('submit', async e => {
+  e.preventDefault(); claveAdm = $('akey').value; $('akey').value = '';
+  $('admEstado').textContent = 'Entrando…';
+  await refrescarAdm();
+  clearInterval(admTimer); if (claveAdm) admTimer = setInterval(refrescarAdm, 5000);
+});
+document.querySelectorAll('[data-cfg]').forEach(g => g.addEventListener('click', async e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  const k = g.dataset.cfg, v = b.dataset.v;
+  const r = await adm('config', { [k]: v === 'true' ? true : v === 'false' ? false : Number(v) });
+  $('admEstado').textContent = r.error ? r.error : 'Guardado.'; refrescarAdm();
+}));
+$('aBuscar').addEventListener('input', () => admDatos && pintarAdm(admDatos));
+$('vAdmin').addEventListener('click', async e => {
+  const an = e.target.closest('[data-anular]'), rc = e.target.closest('[data-recargar]'), su = e.target.closest('[data-suspender]');
+  let r = null;
+  if (an && confirm('¿Anular esta partida? Se devuelve la inscripción a todos.')) r = await adm('anular', { partida: an.dataset.anular });
+  if (rc && confirm('¿Recargar 50 USD de prueba a ' + rc.dataset.recargar + '?')) r = await adm('recargar', { alias: rc.dataset.recargar, monto: 50 });
+  if (su && confirm((su.dataset.s === 'true' ? '¿Suspender a ' : '¿Activar a ') + su.dataset.suspender + '?')) r = await adm('suspender', { alias: su.dataset.suspender, suspendido: su.dataset.s === 'true' });
+  if (r) { $('admEstado').textContent = r.error ? r.error : 'Hecho.'; refrescarAdm(); }
+});
+function descargar(nombre, filas) {
+  const csv = '\ufeff' + filas.map(f => f.map(x => '"' + String(x ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+}
+$('bCsvLibro').onclick = async () => {
+  const d = await adm('libro'); if (d.error) return ($('admEstado').textContent = d.error);
+  const f = [['N.º', 'Fecha (Bogotá)', 'Concepto', 'Cuenta', 'Debe', 'Haber', 'Alias', 'País', 'Origen']];
+  for (const a of d.libro) for (const l of a.lineas) { const id = l.usuario || (l.cuenta.match(/custodia:(\w+)/) || [])[1]; const u = d.usuarios[id] || {}; f.push([a.n, fechaHora(a.t), a.concepto, l.cuenta, l.debe ? num(l.debe) : '', l.haber ? num(l.haber) : '', u.alias || '', l.pais || u.pais || '', l.origen || '']); }
+  descargar('compite_libro.csv', f);
+};
+$('bCsvIngresos').onclick = () => {
+  if (!admDatos) return; const ing = admDatos.ingresos;
+  const f = [['Origen', 'Tipo de ingreso', 'Monto USD']];
+  for (const o of ['nacional', 'internacional', 'bots']) for (const [k, v] of Object.entries(ing[o])) f.push([o, k, num(v)]);
+  f.push([]); f.push(['País', '', 'Monto USD']); for (const [k, v] of Object.entries(ing.porPais)) f.push([k, '', num(v)]);
+  descargar('compite_ingresos.csv', f);
+};
+addEventListener('hashchange', () => {
+  mostrar();
+  if (location.hash !== '#admin') clearInterval(admTimer);                 // fuera del panel no se consulta
+  else if (claveAdm) { clearInterval(admTimer); refrescarAdm(); admTimer = setInterval(refrescarAdm, 5000); }
+});
 
 mostrar(); rank(); setInterval(rank, 30e3);
 conectarDirecto('Coinbase'); conectarDirecto('Kraken'); cargarHistoria('BTC'); cargarHistoria('ORO');

@@ -16,7 +16,7 @@ if ! systemctl is-active --quiet compite-prueba && command -v ss >/dev/null && s
 
 id compite >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin compite
 mkdir -p "$DESTINO" "$DATOS"
-cp "$ORIGEN"/reglas.js "$ORIGEN"/precios.js "$ORIGEN"/bots.js "$ORIGEN"/server.js "$DESTINO"/
+cp "$ORIGEN"/reglas.js "$ORIGEN"/precios.js "$ORIGEN"/bots.js "$ORIGEN"/analizador.js "$ORIGEN"/server.js "$DESTINO"/
 mkdir -p "$DESTINO/public" && cp "$ORIGEN"/public/index.html "$DESTINO/public/"
 chown -R root:root "$DESTINO"; chown -R compite:compite "$DATOS"; chmod 700 "$DATOS"
 

@@ -25,8 +25,8 @@ function mutar(g) {
   return n;
 }
 
-function crearBots({ S, cfg, ahora, log, registrarBot, recargar, analizadorUrl, apiKey, fetchFn = (typeof fetch === 'function' ? fetch : null), cantidad = 6 }) {
-  S.bots = S.bots || { lista: [], generacion: 1, partidasDesdeEvolucion: 0, historial: [], analizador: { consultas: 0, errores: 0, aciertos: 0, total: 0, ultimaFuente: null }, pendientes: [] };
+function crearBots({ S, cfg, ahora, log, registrarBot, recargar, lector, cantidad = 6 }) {
+  S.bots = S.bots || { lista: [], generacion: 1, partidasDesdeEvolucion: 0, historial: [] };
   const B = S.bots;
   // Crear los bots que falten (sus cuentas son usuarios marcados como bot, país BOT).
   while (B.lista.length < cantidad) {
@@ -36,61 +36,6 @@ function crearBots({ S, cfg, ahora, log, registrarBot, recargar, analizadorUrl, 
   }
   const esBot = id => B.lista.some(b => b.id === id);
   const botDe = id => B.lista.find(b => b.id === id);
-
-  // ---- Lectura del analizador: una consulta por bloque de 30 min por activo (compartida por todos los bots) ----
-  const cache = {};          // activo -> {bloque, dir, p, fuente, ref, t}
-  const enVuelo = {};
-  function bloqueDe(t) { return Math.floor(t / (30 * 60e3)); }
-  async function consultar(activo, t) {
-    if (!fetchFn || !apiKey || !analizadorUrl) return null;
-    const ruta = activo === 'BTC' ? '/prediccion/BTC?minutos=30' : '/analisis/XAUUSD?tipo=mercado&fundamental=0';
-    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 70e3);
-    try {
-      B.analizador.consultas++;
-      const r = await fetchFn(analizadorUrl + ruta, { headers: { 'X-API-Key': apiKey, 'X-Usuario': 'bot-compite' }, signal: ctl.signal });
-      const j = await r.json();
-      if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
-      const d = j.datos;
-      if (activo === 'BTC') return { p: (d.prob_arriba_pct || 50) / 100, ref: d.referencia || d.precio_actual, conviccion: d.conviccion, fuente: 'analizador' };
-      const plan = d.plan || {};
-      if (!(plan.entrada > 0) || !(plan.sl > 0)) throw new Error('plan sin entrada');
-      const dir = plan.sl < plan.entrada ? 1 : -1;
-      const pr = plan.prob_tp_antes_que_sl_pct ? plan.prob_tp_antes_que_sl_pct / 100 : 0.55;
-      return { p: dir === 1 ? pr : 1 - pr, ref: plan.entrada, fuente: 'analizador' };
-    } catch (e) { B.analizador.errores++; log('Bots: analizador no respondió (' + e.message + '), uso respaldo'); return null; }
-    finally { clearTimeout(to); }
-  }
-  function lectura(activo, t, precio, velas1m) {
-    const bl = bloqueDe(t), c = cache[activo];
-    if ((!c || c.bloque !== bl) && !enVuelo[activo]) {
-      enVuelo[activo] = true;
-      consultar(activo, t).then(x => {
-        if (x) {
-          cache[activo] = { ...x, bloque: bl, t }; B.analizador.ultimaFuente = 'analizador';
-          // Se mide 30 min después de la lectura, contra el precio de ese momento (no contra la entrada del plan).
-          B.pendientes.push({ activo, tMedir: t + 30 * 60e3, dir: x.p >= 0.5 ? 1 : -1, ref: precio });
-        } else cache[activo] = { bloque: bl, fallo: true, t };   // no se reintenta en el bloque (cuida la carga)
-      }).finally(() => { enVuelo[activo] = false; });
-    }
-    const c2 = cache[activo];
-    // Si el analizador falló en este bloque, el respaldo se recalcula con las velas de ahora.
-    return c2 && c2.bloque === bl && !c2.fallo ? c2 : respaldoCache(activo, bl, velas1m, precio, t);
-  }
-  function respaldo(velas1m, precio) {
-    const s = R.señalAlgoritmo(velas1m, precio, true);
-    B.analizador.ultimaFuente = 'respaldo';
-    return { p: s ? (s.dir === 1 ? 0.56 : 0.44) : 0.5, fuente: 'respaldo' };
-  }
-  function respaldoCache(activo, bl, velas1m, precio, t) { return { bloque: bl, ...respaldo(velas1m, precio), t }; }
-  // Al pasar el bloque se mide si el analizador acertó la dirección (aprendizaje visible en el panel).
-  function medirAciertos(t, precioDe) {
-    B.pendientes = B.pendientes.filter(x => {
-      if (!(x.tMedir <= t)) return true;
-      const pr = precioDe(x.activo); if (!pr) return true;
-      B.analizador.total++; if ((pr - x.ref) * x.dir > 0) B.analizador.aciertos++;
-      return false;
-    });
-  }
 
   // ---- Lo que hacen las personas que ganan (últimos 15 min) ----
   // Se registran al TERMINAR cada partida (una vez por operación) y nunca se usan las de los rivales
@@ -123,7 +68,7 @@ function crearBots({ S, cfg, ahora, log, registrarBot, recargar, analizadorUrl, 
       const transcurrido = (t - p.t0) / p.duracionMs, restante = p.tFin - t;
       const obligado = j.ops.length + j.posiciones.length === 0 && restante <= Math.max(2 * 60e3, p.duracionMs / 15);
       if (transcurrido < g.espera && !obligado) continue;
-      const lec = lectura(p.activo, t, precio, velas1m);
+      const lec = lector ? lector.lectura(p.activo, t, precio, velas1m) : { p: 0.5 };
       let pa = (1 - g.pesoHumanos) * lec.p + g.pesoHumanos * pHumanos(p.activo, t, rivales);
       let dir = pa >= 0.5 ? 1 : -1; const conf = Math.max(pa, 1 - pa) * 100;
       if (g.contra) dir = -dir;
@@ -166,12 +111,11 @@ function crearBots({ S, cfg, ahora, log, registrarBot, recargar, analizadorUrl, 
   function libres(activasDe, max) { return B.lista.filter(b => activasDe(b.id).length < max); }
   function mantenerSaldo(u) { if (u.saldo < 20) recargar(u, 100, 'Recarga de bots (entrenamiento)'); }
   function resumen() {
-    const a = B.analizador;
-    return { generacion: B.generacion, analizador: { ...a, aciertoPct: a.total ? +(a.aciertos / a.total * 100).toFixed(1) : null, fuenteActual: a.ultimaFuente },
+    return { generacion: B.generacion,
       bots: B.lista.map(b => ({ alias: b.alias, gen: b.gen, partidas: b.partidas, ganadas: b.ganadas, crecimientoMedio: b.partidas ? +(b.sumaCrec / b.partidas).toFixed(2) : 0, netoMedioUSD: Number.isFinite(aptitud(b)) ? +aptitud(b).toFixed(2) : null, genoma: b.genoma })),
       cambios: B.historial.slice(-10) };
   }
-  return { esBot, turno, aprender, medirAciertos, libres, mantenerSaldo, resumen, lista: B.lista, _pHumanos: pHumanos };
+  return { esBot, turno, aprender, libres, mantenerSaldo, resumen, lista: B.lista, _pHumanos: pHumanos };
 }
 
 module.exports = { crearBots, genomaAzar, mutar };

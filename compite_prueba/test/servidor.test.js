@@ -92,6 +92,9 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   T += (p3.activo === 'ORO' ? 61e3 : 6e3); r = await P('orden', { partida: p3.id, accion: 'abrir', dir: 1, pct: 50 }, tk.Caro); eq('sin precio fresco', r.j.error, 'Sin precio en este momento, intenta de nuevo');
   empujar();
   r = await P('orden', { partida: p3.id, accion: 'abrir', dir: -1, pct: 100 }, tk.Caro); eq('caro abre', r.j.ok, true);
+  const an = (await P('analisis', { partida: p3.id }, tk.Caro)).j;
+  eq('análisis sin clave del analizador: respaldo', [an.ok, an.fuente, an.detalle.tipo], [true, 'respaldo', 'respaldo']);
+  eq('análisis de partida ajena', (await P('analisis', { partida: p3.id }, tk.Ana)).j.error, 'Partida no encontrada');
   r = await P('orden', { partida: p3.id, accion: 'abrir', dir: 1, pct: 75 }, tk.Dani); eq('dani abre', r.j.ok, true);
 
   // Ana se desconecta: después de 5 minutos opera el algoritmo si hay señal
@@ -172,6 +175,33 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   const antes = Object.keys(s.S.partidas).length; s.archivar(T + 3600e3);
   eq('archiva', Object.keys(s.S.partidas).length < antes && s.S.historial.length > 0, true);
   eq('cuadra tras archivar', s.resumenAdmin().cuadre.cuadra, true);
+
+  // Panel de control
+  const A = (ruta, b) => pedir(port, b ? 'POST' : 'GET', '/api/admin/' + ruta, b, { 'x-admin-key': 'clave-test' });
+  T += 3000; empujar();
+  await P('buscar', {}, tk.Dani);
+  eq('cerrar sala', (await A('config', { salaAbierta: false })).j.config.salaAbierta, false);
+  eq('al cerrar se vacía la espera', s.S.cola.length, 0);
+  eq('sala cerrada no deja buscar', (await P('buscar', {}, tk.Dani)).j.error, 'La sala está cerrada por mantenimiento; vuelve en un rato');
+  await A('config', { salaAbierta: true });
+  eq('partidas de bots fuera de rango', (await A('config', { partidasBots: 9 })).j.error, 'Partidas de bots: 0 a 3');
+  eq('duración por config', (await A('config', { duracionMin: 10 })).j.config.duracionMin, 10);
+  await A('config', { duracionMin: 30 });
+  eq('suspender', (await A('suspender', { alias: 'Eli', suspendido: true })).j.suspendido, true);
+  eq('suspendido no busca', (await P('buscar', {}, tk.Eli)).j.error, 'Tu cuenta de prueba está suspendida');
+  await A('suspender', { alias: 'Eli', suspendido: false });
+  T += 2000; empujar();
+  await P('buscar', {}, tk.Caro); await P('buscar', {}, tk.Dani); T += 16e3; empujar(); s.ciclo();
+  const pv = Object.values(s.S.partidas).find(x => x.estado === 'en_curso');
+  const resA = (await A('resumen')).j;
+  eq('panel ve la partida en curso', resA.partidasLista.vivas.some(x => x.id === pv.id), true);
+  eq('panel lista personas sin bots y sin datos privados', resA.usuariosLista.every(u => !('th' in u) && !('id' in u)), true);
+  eq('anular desde el panel', (await A('anular', { partida: pv.id })).j.ok, true);
+  eq('anulada', pv.estado, 'anulada');
+  eq('cuadra tras anular desde el panel', s.resumenAdmin().cuadre.cuadra, true);
+  const lib = (await A('libro')).j;
+  eq('libro completo con alias', lib.libro.length === s.S.libro.length && Object.values(lib.usuarios).some(u => u.alias === 'Ana'), true);
+  eq('panel sin clave no controla', (await pedir(port, 'POST', '/api/admin/config', { salaAbierta: false }, { 'x-admin-key': 'x' })).status, 403);
 
   // Reinicio con una partida en curso: se anula y se devuelve la inscripción
   T += 2000;
