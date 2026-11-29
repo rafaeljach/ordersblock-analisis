@@ -60,7 +60,7 @@ eq('pozo 2', R.pozo(2), 9); eq('pozo 3', R.pozo(3), 13.5);
 { const p = partida(2); R.abrir(p, 'j2', 1, 50, 100, T0 + 2 * MIN); R.abrir(p, 'j1', 1, 50, 100, T0 + 3 * MIN);
   const r = R.terminar(p, 101, T0 + 30 * MIN); eq('empate fin: abrió antes', r.ganador, 'j2'); }
 
-// Límites: hasta 3 operaciones (abiertas a la vez o no), 5 minutos entre aperturas, solo 50/75/100 del saldo libre
+// Límites: operaciones ilimitadas; hasta 3 abiertas al mismo tiempo; 5 min entre aperturas con una abierta; solo 50/75/100 del saldo libre
 { const p = partida(2), j = p.jugadores[0];
   eq('pct 25', R.abrir(p, 'j1', 1, 25, 100, T0).error, 'Solo 50 %, 75 % o 100 % del saldo');
   eq('1ra', R.abrir(p, 'j1', 1, 50, 100, T0).ok, true); eq('margen 1ra', j.posiciones[0].margen, 500);
@@ -68,11 +68,14 @@ eq('pozo 2', R.pozo(2), 9); eq('pozo 3', R.pozo(3), 13.5);
   eq('2da a la vez', R.abrir(p, 'j1', -1, 50, 100, T0 + 5 * MIN).ok, true); eq('margen 2da = 50 % del libre', j.posiciones[1].margen, 250);
   eq('3ra a la vez', R.abrir(p, 'j1', 1, 100, 100, T0 + 10 * MIN).ok, true); eq('margen 3ra', j.posiciones[2].margen, 250);
   eq('3 abiertas', j.posiciones.length, 3);
-  eq('4ta', R.abrir(p, 'j1', 1, 50, 100, T0 + 16 * MIN).error, 'Ya usaste tus 3 operaciones');
+  eq('4ta abierta no', R.abrir(p, 'j1', 1, 50, 100, T0 + 16 * MIN).error, 'Ya tienes 3 operaciones abiertas: cierra una para abrir otra');
   eq('cerrar sin id con varias', R.cerrar(p, 'j1', 100, T0 + 17 * MIN).error, 'Elige qué operación cerrar');
-  eq('cerrar por id', R.cerrar(p, 'j1', 101, T0 + 17 * MIN, 'manual', 2).ok, true);
-  eq('cerrar id ya cerrado', R.cerrar(p, 'j1', 101, T0 + 17 * MIN, 'manual', 2).error, 'Esa operación ya no está abierta');
-  eq('cerrar no reabre cupo', R.abrir(p, 'j1', 1, 50, 100, T0 + 25 * MIN).error, 'Ya usaste tus 3 operaciones');
+  eq('cerrar por id', R.cerrar(p, 'j1', 100, T0 + 17 * MIN, 'manual', 3).ok, true);
+  eq('cerrar id ya cerrado', R.cerrar(p, 'j1', 100, T0 + 17 * MIN, 'manual', 3).error, 'Esa operación ya no está abierta');
+  eq('al cerrar una, se puede abrir otra (ilimitadas)', R.abrir(p, 'j1', 1, 50, 100, T0 + 17 * MIN).ok, true);
+  R.cerrar(p, 'j1', 100, T0 + 18 * MIN, 'manual', 1); R.cerrar(p, 'j1', 100, T0 + 18 * MIN, 'manual', 2); R.cerrar(p, 'j1', 100, T0 + 18 * MIN, 'manual', 4);
+  let n = 0; for (let k = 0; k < 6; k++) { const tt = T0 + 19 * MIN + k * 20e3; if (R.abrir(p, 'j1', 1, 50, 100, tt).ok) { n++; R.cerrar(p, 'j1', 100, tt + 5e3); } }
+  eq('muchas operaciones en la partida', n, 6); eq('total de operaciones', j.ops.length, 10);
   eq('fin', R.abrir(p, 'j2', 1, 50, 100, T0 + 30 * MIN).error, 'La partida terminó'); }
 // Tiempos (regla del 29 nov): con una abierta, 5 min entre aperturas; si ya cerró, 10 s para reabrir
 { const p = partida(2);

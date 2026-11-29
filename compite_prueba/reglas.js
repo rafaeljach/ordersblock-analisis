@@ -7,7 +7,7 @@ const CFG = {
   COMISION: 0.10,          // 10 %
   APALANCAMIENTO: 30,
   SALDO_FICTICIO: 1000,
-  MAX_OPS: 3,
+  MAX_ABIERTAS: 3,        // operaciones ilimitadas por partida; máximo 3 abiertas al mismo tiempo (Rafael, 29 nov)
   PCTS: [50, 75, 100],
   DURACION_MS: 30 * 60e3,
   GAP_MS: 5 * 60e3,        // entre aperturas mientras hay una operación abierta
@@ -49,7 +49,7 @@ function bloqueoApertura(p, j, t, precio) {
   if (p.estado !== 'en_curso') return 'La partida terminó';
   if (t >= p.tFin) return 'La partida terminó';
   if (j.perdio) return 'Tu saldo llegó a cero';
-  if (j.ops.length + j.posiciones.length >= CFG.MAX_OPS) return 'Ya usaste tus 3 operaciones';
+  if (j.posiciones.length >= CFG.MAX_ABIERTAS) return 'Ya tienes 3 operaciones abiertas: cierra una para abrir otra';
   if (saldoLibre(j, precio) < 1) return 'Sin saldo libre: cierra una operación';
   // Con una operación abierta: 5 min desde la última apertura. Sin operaciones abiertas: 10 s desde el último cierre.
   const espera = j.posiciones.length
@@ -158,7 +158,7 @@ function turnoAlgoritmo(p, precio, t, velas1m) {
   for (const j of p.jugadores) {
     if (j.desconectadoDesde === null || t - j.desconectadoDesde < p.desconexionMs) continue;
     if (bloqueoApertura(p, j, t, precio)) continue;
-    // El algoritmo es prudente: tras cerrar espera 5 min (no los 10 s de las personas) para no gastar las 3 operaciones seguidas.
+    // El algoritmo es prudente: tras cerrar espera 5 min (no los 10 s de las personas) para no abrir y cerrar seguido con stops.
     if (j.ultimoCierre !== null && t - j.ultimoCierre < p.gapMs) continue;
     const restante = p.tFin - t;
     const obligado = j.ops.length + j.posiciones.length === 0 && restante <= Math.max(3 * 60e3, p.duracionMs / 10);

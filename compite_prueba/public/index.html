@@ -118,7 +118,7 @@ td.n,th.n{text-align:right}
           <div class="row"><button class="big buy" id="bCompra">Comprar</button><button class="big sell" id="bVenta">Vender</button></div>
           <div id="abiertas" style="margin-top:8px"></div>
           <p class="dim" id="estadoOrden" aria-live="polite"></p>
-          <p class="dim">Operaciones: <b id="nOps">0</b> de 3 (pueden estar abiertas a la vez) · mínimo 1. Las órdenes se ejecutan al precio del servidor en ese instante.</p>
+          <p class="dim">Abiertas: <b id="nAbiertas">0</b> de 3 · cerradas: <b id="nCerradas">0</b>. Operaciones ilimitadas, hasta 3 al mismo tiempo · mínimo 1 en la partida. Las órdenes se ejecutan al precio del servidor en ese instante.</p>
           <table><tbody id="hist"></tbody></table>
         </div>
       </div>
@@ -341,7 +341,7 @@ function pintarVivo() {
   $('fuente').textContent = fresco ? 'Precio directo: ' + fuenteDirecta[p.activo] : 'Precio por el servidor (respaldo)';
   const ws = n => { const w = sockets[n]; if (!w) return 'sin abrir'; if (w.readyState !== 1) return ['conectando', 'abierto', 'cerrando', 'cerrado'][w.readyState] || '—'; return Date.now() - (ultimoMsg[n] || 0) < 6e3 ? 'en vivo' : 'sin datos'; };
   $('diag').textContent = 'Conexión: Coinbase ' + ws('Coinbase') + ' · Kraken ' + ws('Kraken') + ' · servidor ' + (Date.now() - ultimoEstado < 4000 ? 'en vivo' : estadoServidor);
-  $('nOps').textContent = yo.historial.length + yo.posiciones.length;
+  $('nAbiertas').textContent = yo.posiciones.length; $('nCerradas').textContent = yo.cerradas ?? yo.historial.length;
   $('libre').textContent = 'Libre: ' + usd(yo.libre);
   $('bCompra').textContent = 'Comprar ' + NOMBRE[p.activo]; $('bVenta').textContent = 'Vender ' + NOMBRE[p.activo];
   const abierto = yo.posiciones.length > 0, enCurso = p.estado === 'en_curso';

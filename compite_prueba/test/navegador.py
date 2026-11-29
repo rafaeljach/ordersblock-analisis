@@ -80,7 +80,7 @@ async def main():
             await a.click('[data-cerrar="1"]'); await a.wait_for_timeout(1500)
             chk('confirma cierre', 'Cerrada a' in await a.inner_text('#estadoOrden'))
             await a.wait_for_timeout(2500)
-            chk('historial 1 operación', (await a.inner_text('#nOps')).strip() == '1')
+            chk('historial 1 operación', (await a.inner_text('#nCerradas')).strip() == '1')
             chk('espera entre aperturas', 'Espera' in await a.inner_text('#estadoOrden'))
             await a.set_viewport_size({'width': 1280, 'height': 800}); await a.wait_for_timeout(800)
             await a.screenshot(path=OUT + '/3_partida_escritorio.png')

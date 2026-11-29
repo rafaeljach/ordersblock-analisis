@@ -10,7 +10,7 @@ const { crearPrecios, ACTIVOS } = require('./precios');
 const { crearBots } = require('./bots');
 const { crearLector } = require('./analizador');
 
-const VERSION = 'prueba-3';
+const VERSION = 'prueba-4';
 const PORT = Number(process.env.PORT || 8095);
 const HOST = process.env.HOST || '127.0.0.1';
 const ADMIN_KEY = process.env.ADMIN_KEY || '';            // la escribe Rafael en el droplet; nunca en el código
@@ -272,7 +272,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
           ops: j.ops.length + j.posiciones.length, perdio: j.perdio, algoritmo: j.desconectadoDesde !== null && t - j.desconectadoDesde >= p.desconexionMs };
         if (j.id === yo) Object.assign(v, { saldo: j.saldo, libre: R.saldoLibre(j, precio), equity: precio ? R.r2(R.equity(j, precio)) : j.saldo,
           posiciones: j.posiciones.map(s => ({ id: s.id, dir: s.dir, pct: s.pct, margen: s.margen, entrada: s.entrada, algo: s.algo, pnl: precio ? R.r2(R.pnl(s, precio)) : 0 })),
-          historial: j.ops, bloqueo: R.bloqueoApertura(p, j, t, precio), pago: p.resultado ? p.resultado.pagos[j.id] : null });
+          historial: j.ops.slice(-20), cerradas: j.ops.length, bloqueo: R.bloqueoApertura(p, j, t, precio), pago: p.resultado ? p.resultado.pagos[j.id] : null });
         return v;
       }) };
   }
