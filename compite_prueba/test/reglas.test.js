@@ -74,6 +74,13 @@ eq('pozo 2', R.pozo(2), 9); eq('pozo 3', R.pozo(3), 13.5);
   eq('cerrar id ya cerrado', R.cerrar(p, 'j1', 101, T0 + 17 * MIN, 'manual', 2).error, 'Esa operación ya no está abierta');
   eq('cerrar no reabre cupo', R.abrir(p, 'j1', 1, 50, 100, T0 + 25 * MIN).error, 'Ya usaste tus 3 operaciones');
   eq('fin', R.abrir(p, 'j2', 1, 50, 100, T0 + 30 * MIN).error, 'La partida terminó'); }
+// Tiempos (regla del 29 nov): con una abierta, 5 min entre aperturas; si ya cerró, 10 s para reabrir
+{ const p = partida(2);
+  R.abrir(p, 'j1', 1, 50, 100, T0);
+  eq('con una abierta espera 5 min', R.abrir(p, 'j1', 1, 50, 100, T0 + 60e3).error, 'Espera 4 min 00 s para abrir otra');
+  R.cerrar(p, 'j1', 100, T0 + 90e3);
+  eq('a los 5 s de cerrar no', R.abrir(p, 'j1', 1, 50, 100, T0 + 95e3).error, 'Espera 5 s para abrir otra');
+  eq('a los 10 s de cerrar sí', R.abrir(p, 'j1', 1, 50, 100, T0 + 100e3).ok, true); }
 // Sin saldo libre: con 100 % abierto no cabe otra
 { const p = partida(2); R.abrir(p, 'j1', 1, 100, 100, T0); eq('sin saldo libre', R.abrir(p, 'j1', 1, 50, 100, T0 + 5 * MIN).error, 'Sin saldo libre: cierra una operación'); }
 // El libre descuenta la pérdida abierta: nunca más de x30 sobre lo que de verdad tiene
@@ -109,6 +116,13 @@ function velasTendencia(n, sube) { const v = []; let p = 100; for (let i = 0; i 
   eq('señal compra', s && s.dir, 1); eq('stop bajo el precio', s && s.sl < vs[40].c, true); eq('objetivo arriba', s && s.tp > vs[40].c, true);
   eq('opera a los 5 min', R.turnoAlgoritmo(p, vs[40].c, T0 + 5 * MIN, vs), ['j2']);
   eq('algo 50%', p.jugadores[1].posiciones[0].pct, 50); eq('algo marcado', p.jugadores[1].posiciones[0].algo, true); }
+// El algoritmo espera 5 min tras cerrar (las personas, 10 s)
+{ const p = partida(2); p.jugadores[1].desconectadoDesde = T0;
+  const vs = velasTendencia(40, true); vs.push({ t: 41, o: vs[39].c, h: vs[39].c + 0.01, l: vs[39].c - 1, c: vs[39].c - 0.9 });
+  R.turnoAlgoritmo(p, vs[40].c, T0 + 5 * MIN, vs); const id = p.jugadores[1].posiciones[0].id;
+  R.cerrar(p, 'j2', vs[40].c, T0 + 6 * MIN, 'algo_stop', id);
+  eq('algoritmo no reabre a los 30 s', R.turnoAlgoritmo(p, vs[40].c, T0 + 6 * MIN + 30e3, vs), []);
+  eq('algoritmo reabre a los 5 min', R.turnoAlgoritmo(p, vs[40].c, T0 + 11 * MIN, vs), ['j2']); }
 // Algoritmo gana: 50 % de la ganancia neta. 2 jugadores: 5 + 4 × 0.5 = 7
 { const p = partida(2); R.abrir(p, 'j2', 1, 50, 100, T0, true, { sl: 90, tp: 200 }); R.cerrar(p, 'j2', 101, T0 + MIN);
   const r = R.terminar(p, 101, T0 + 30 * MIN); eq('algo gana 2', r.pagos.j2, 7); eq('tarifa algo 2', r.ingresos.tarifaAlgo, 2); }

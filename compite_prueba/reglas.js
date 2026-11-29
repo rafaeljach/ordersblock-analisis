@@ -10,7 +10,8 @@ const CFG = {
   MAX_OPS: 3,
   PCTS: [50, 75, 100],
   DURACION_MS: 30 * 60e3,
-  GAP_MS: 5 * 60e3,        // entre aperturas
+  GAP_MS: 5 * 60e3,        // entre aperturas mientras hay una operación abierta
+  REAPERTURA_MS: 10e3,     // después de cerrar, se puede volver a abrir a los 10 s (regla de Rafael, 29 nov)
   DESCONEXION_MS: 5 * 60e3,
   MAX_PARTIDAS_DIA: 100,
   MAX_SIMULTANEAS: 2,
@@ -50,8 +51,14 @@ function bloqueoApertura(p, j, t, precio) {
   if (j.perdio) return 'Tu saldo llegó a cero';
   if (j.ops.length + j.posiciones.length >= CFG.MAX_OPS) return 'Ya usaste tus 3 operaciones';
   if (saldoLibre(j, precio) < 1) return 'Sin saldo libre: cierra una operación';
-  if (j.ultimaApertura !== null && t - j.ultimaApertura < p.gapMs)
-    return 'Espera ' + Math.ceil((p.gapMs - (t - j.ultimaApertura)) / 1000) + ' s para abrir otra';
+  // Con una operación abierta: 5 min desde la última apertura. Sin operaciones abiertas: 10 s desde el último cierre.
+  const espera = j.posiciones.length
+    ? (j.ultimaApertura !== null ? p.gapMs - (t - j.ultimaApertura) : 0)
+    : (j.ultimoCierre !== null ? CFG.REAPERTURA_MS - (t - j.ultimoCierre) : 0);
+  if (espera > 0) {
+    const s = Math.ceil(espera / 1000);
+    return 'Espera ' + (s >= 60 ? Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s' : s + ' s') + ' para abrir otra';
+  }
   return null;
 }
 
@@ -151,6 +158,8 @@ function turnoAlgoritmo(p, precio, t, velas1m) {
   for (const j of p.jugadores) {
     if (j.desconectadoDesde === null || t - j.desconectadoDesde < p.desconexionMs) continue;
     if (bloqueoApertura(p, j, t, precio)) continue;
+    // El algoritmo es prudente: tras cerrar espera 5 min (no los 10 s de las personas) para no gastar las 3 operaciones seguidas.
+    if (j.ultimoCierre !== null && t - j.ultimoCierre < p.gapMs) continue;
     const restante = p.tFin - t;
     const obligado = j.ops.length + j.posiciones.length === 0 && restante <= Math.max(3 * 60e3, p.duracionMs / 10);
     const s = señalAlgoritmo(velas1m, precio, obligado);

@@ -38,8 +38,8 @@ ok++;
     if (req.headers['x-api-key'] !== 'clave-analizador') { res.writeHead(401); return res.end('{"ok":false}'); }
     if (caido) { res.writeHead(503); return res.end('{"ok":false,"error":"caido"}'); }
     res.writeHead(200, { 'content-type': 'application/json' });
-    if (req.url.startsWith('/prediccion/BTC')) return res.end(JSON.stringify({ ok: true, datos: { prob_arriba_pct: 58, referencia: 91000, precio_actual: 91000, conviccion: 'MEDIA' } }));
-    if (req.url.startsWith('/analisis/XAUUSD')) return res.end(JSON.stringify({ ok: true, datos: { plan: { entrada: 2650, sl: 2640, prob_tp_antes_que_sl_pct: 61 } } }));
+    if (req.url.startsWith('/analisis/BTC')) return res.end(JSON.stringify({ ok: true, datos: { plan: { entrada: 91000, sl: 90600, objetivos: [{ etiqueta: 'TP1', precio: 91400, rr: 1 }, { etiqueta: 'TP2', precio: 91800, rr: 2 }, { etiqueta: 'TP3', precio: 92400, rr: 3.5 }], aseguramiento: { precio: 91300, porcentaje: 50 }, prob_tp_antes_que_sl_pct: 58, rr: 1 } } }));
+    if (req.url.startsWith('/analisis/XAUUSD')) return res.end(JSON.stringify({ ok: true, datos: { plan: { entrada: 2650, sl: 2640, objetivos: [{ etiqueta: 'TP1', precio: 2660, rr: 1 }], prob_tp_antes_que_sl_pct: 61 } } }));
     res.end('{"ok":false}');
   });
   await new Promise(r => analizador.listen(0, '127.0.0.1', r));
@@ -69,9 +69,11 @@ ok++;
       let a1 = await P('analisis', { partida: conHumano.id }, tok);
       for (let k = 0; k < 20 && a1.fuente !== 'analizador'; k++) { await espera(100); a1 = await P('analisis', { partida: conHumano.id }, tok); }
       const a2 = await P('analisis', { partida: conHumano.id }, tok);
-      eq('jugador ve el análisis del analizador', a1.ok && a1.fuente === 'analizador' && ['prediccion', 'plan'].includes(a1.detalle.tipo), true);
+      eq('jugador ve el análisis del analizador', a1.ok && a1.fuente === 'analizador' && a1.detalle.tipo === 'plan', true);
+      eq('LONG/SHORT con entrada, stop y objetivos', ['LONG', 'SHORT'].includes(a1.detalle.lado) && a1.detalle.entrada > 0 && a1.detalle.sl > 0 && a1.detalle.objetivos.length >= 1, true);
+      const pr0 = s.precios.ultimo[conHumano.activo].p;
+      eq('niveles llevados al precio de la partida', Math.abs(a1.detalle.entrada - pr0) / pr0 < 0.01, true);
       eq('misma lectura sin consultas extra', a2.fuente === 'analizador' && llamadas.length - antes <= 1, true);
-      if (a1.detalle.tipo === 'plan') eq('niveles del oro llevados a PAXG', Math.abs(a1.detalle.entrada - (s.precios.ultimo.ORO ? s.precios.ultimo.ORO.p : a1.detalle.entrada)) < 50, true);
       eq('ajeno no ve partidas de otros', (await P('analisis', { partida: 'pnoexiste' }, tok)).error, 'Partida no encontrada');
       analisisProbado = true;
     }
@@ -92,7 +94,7 @@ ok++;
   eq('un bot nunca en más de 2 partidas', maxPorBot <= 2, true);
   eq('hubo muchas partidas de bots', todas.length >= 15, true);
   eq('clave y usuario en cada consulta', llamadas.every(l => l.key === 'clave-analizador' && l.usuario === 'bot-compite'), true);
-  const btc = llamadas.filter(l => l.url.startsWith('/prediccion/BTC')).length, oro = llamadas.filter(l => l.url.startsWith('/analisis/XAUUSD')).length;
+  const btc = llamadas.filter(l => l.url.startsWith('/analisis/BTC')).length, oro = llamadas.filter(l => l.url.startsWith('/analisis/XAUUSD')).length;
   eq('máximo 1 consulta por bloque de 30 min y activo (+ reintentos tras caída)', btc <= bloques + 3 && oro <= bloques + 3, true);
   eq('oro sin fundamental (no gasta noticias)', llamadas.filter(l => l.url.startsWith('/analisis')).every(l => l.url.includes('fundamental=0')), true);
   eq('cuadra con bots', r.cuadre.cuadra && r.cuadre.descuadres.length === 0, true);

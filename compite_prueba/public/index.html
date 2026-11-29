@@ -63,7 +63,7 @@ td.n,th.n{text-align:right}
 </style>
 </head>
 <body>
-<header><h1>Compite y gana</h1><span class="dim" id="hdr">Prueba · dinero ficticio</span></header>
+<header><h1>Compite y gana</h1><div class="row" style="flex:0 1 auto;gap:10px"><span class="dim" id="hdr">Prueba · dinero ficticio</span><button id="bSonido" class="chip" style="flex:0 0 auto" aria-pressed="true">Sonido: sí</button></div></header>
 <div class="fija">Gana el que más crece en la partida. También puedes perder tu inscripción. Esta es una prueba: el saldo es ficticio y no tiene valor.</div>
 <main>
   <section id="vRegistro" class="card hide" style="max-width:460px">
@@ -357,11 +357,43 @@ function pintarVivo() {
   document.querySelectorAll('#pcts .chip').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.p === pct)));
 }
 function abrirPartida(pid) { if (pid !== analisisPid) { analisisVisible = false; $('analisis').textContent = 'Gratis e ilimitado durante la partida. Es el mismo análisis para todos los jugadores y se renueva cada 30 minutos.'; } pidVista = pid; vista = 'partida'; $('nuevaPartida').classList.add('hide'); const p = partidaVista(); if (p) cargarHistoria(p.activo); mostrar(); pintarVivo(); dibujar(); }
+// ---- Sonido: latidos cuando vas perdiendo; "Congratulations!" o "You lost" al terminar ----
+let sonido = true; try { sonido = localStorage.getItem('cyg_sonido') !== 'no'; } catch (e) {}
+let ac = null, proxLatido = 0;
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } } if (ac && ac.state === 'suspended') ac.resume(); return ac; }
+// El navegador solo deja sonar después de un toque del usuario: el primer toque desbloquea el audio.
+// En iOS el gesto válido es touchend/click; la primera voz también se "desbloquea" dentro del toque.
+let vozLista = false;
+function desbloquear() { if (!sonido) return; audio(); if (!vozLista) { vozLista = true; try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {} } }
+for (const ev of ['pointerdown', 'touchend', 'click']) addEventListener(ev, desbloquear, { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden && ac && ac.state === 'running') ac.suspend(); });
+function golpe(t0, frec, vol) {
+  const a = ac, o = a.createOscillator(), g = a.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(frec, t0); o.frequency.exponentialRampToValueAtTime(frec * 0.6, t0 + 0.15);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
+  o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0 + 0.22);
+}
+function latido() { const a = audio(); if (!a || a.state !== 'running') return; const t = a.currentTime + 0.02; golpe(t, 62, 0.9); golpe(t + 0.2, 52, 0.7); }
+function tonos(notas) { const a = audio(); if (!a || a.state !== 'running') return; let t = a.currentTime + 0.05; for (const f of notas) { const o = a.createOscillator(), g = a.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.3); t += 0.16; } }
+function decir(texto) { try { if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(texto); u.lang = 'en-US'; u.rate = 0.95; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
+// Más rápido cuanto más se pierde: de 70 a 150 latidos por minuto.
+setInterval(() => {
+  const p = partidaVista();
+  if (!sonido || document.hidden || vista !== 'partida' || !p || p.estado !== 'en_curso') return;
+  const yo = p.jugadores.find(j => j.yo); if (!yo || !(yo.crecimiento < 0)) return;
+  const lpm = Math.min(150, 70 + Math.abs(yo.crecimiento) * 8);
+  if (Date.now() >= proxLatido) { latido(); proxLatido = Date.now() + 60000 / lpm; }
+}, 100);
+function pintarSonido() { $('bSonido').textContent = 'Sonido: ' + (sonido ? 'sí' : 'no'); $('bSonido').setAttribute('aria-pressed', String(sonido)); }
+$('bSonido').onclick = () => { sonido = !sonido; try { localStorage.setItem('cyg_sonido', sonido ? 'si' : 'no'); } catch (e) {} if (sonido) audio(); else { try { speechSynthesis.cancel(); } catch (e) {} } pintarSonido(); };
+pintarSonido();
+
 function resultado(p) {
   $('mRes').classList.remove('hide');
   const yo = p.jugadores.find(j => j.yo), r = p.resultado;
   const gane = yo.pago > 0 && r.ganador && r.orden[0] && r.orden[0].alias === yo.alias;
   $('resT').textContent = r.caso === 'nadie_opero' ? 'Nadie operó' : gane ? 'Ganaste' : 'Perdiste esta partida';
+  if (sonido) { if (gane) { tonos([523, 659, 784, 1047]); setTimeout(() => decir('Congratulations!'), 700); } else { tonos([392, 330, 262]); setTimeout(() => decir('You lost'), 550); } }
   $('resP').textContent = 'Recibes ' + usd(yo.pago || 0) + ' de prueba.' + (r.caso.includes('todos_negativos') ? ' Todos terminaron en negativo: el premio baja.' : '') + (r.caso.includes('algoritmo') && gane ? ' Ganó nuestro algoritmo por ti: se descuenta el 50 % de la ganancia.' : '');
   $('resTab').innerHTML = r.orden.map((o, i) => '<tr><td>' + (i + 1) + '. ' + esc(o.alias) + ((p.jugadores.find(j => j.alias === o.alias) || {}).bot ? ' (bot)' : '') + (o.perdio ? ' · Perdió' : '') + '</td><td class="n num">' + (o.crecimiento > 0 ? '+' : '') + o.crecimiento.toFixed(2) + ' %</td></tr>').join('');
   $('bResOk').focus();
@@ -376,11 +408,16 @@ async function verAnalisis() {
   if (!analisisVisible || analisisPid !== pidVista) return;     // cambió de partida mientras llegaba: no se mezcla
   const el = $('analisis');
   if (r.error) { el.textContent = r.error; return; }
-  const d = r.detalle || {}, min = Math.max(1, Math.round(r.proximaMs / 60e3));
+  const d = r.detalle || {}, min = Math.max(1, Math.round(r.proximaMs / 60e3)), A = r.activo;
   let h;
-  if (d.tipo === 'prediccion') h = '<b class="' + (d.direccion === 'ARRIBA' ? 'pos' : 'neg') + '">' + esc(d.direccion) + ' ' + esc(d.probabilidadPct) + ' %</b> para el cierre del bloque' + (d.venceUtc ? ' (' + esc(d.venceUtc) + ')' : '') + (d.conviccion ? ' · convicción ' + esc(d.conviccion).toLowerCase() : '') + '.';
-  else if (d.tipo === 'plan') h = '<b class="' + (d.direccion === 'COMPRA' ? 'pos' : 'neg') + '">' + esc(d.direccion) + '</b> · entrada ' + esc(fmt(d.entrada, r.activo)) + ' · stop ' + esc(fmt(d.sl, r.activo)) + ' · objetivo ' + esc(fmt(d.tp, r.activo)) + (d.probObjetivoPct !== null && d.probObjetivoPct !== undefined ? ' · ' + esc(d.probObjetivoPct) + ' % de tocar el objetivo antes que el stop' : '') + '.' + (d.ajusteContado ? '<br><span style="font-size:13px">Niveles llevados al precio del oro de la partida (PAXG).</span>' : '');
-  else h = 'Lectura de respaldo: <b>' + esc(d.direccion || 'sin dirección') + '</b>. ' + (r.sinAnalizador ? 'El análisis completo no está conectado en este servidor.' : r.pendiente ? 'El análisis completo está llegando; vuelve a tocar en unos segundos.' : 'El análisis completo no respondió en este bloque.');
+  if (d.lado) {
+    const lado = d.lado === 'LONG' ? '<b class="pos">LONG (compra)</b>' : '<b class="neg">SHORT (venta)</b>';
+    h = (d.tipo === 'respaldo' ? 'Lectura de respaldo: ' : '') + lado + (d.probObjetivoPct !== null && d.probObjetivoPct !== undefined ? ' · ' + esc(d.probObjetivoPct) + ' % de llegar al primer objetivo antes que al stop' : '') +
+      '<br>Entrada <b class="num">' + esc(fmt(d.entrada, A)) + '</b> · Stop <b class="num neg">' + esc(fmt(d.sl, A)) + '</b>' +
+      ((d.objetivos || []).length ? '<br>Objetivos: ' + d.objetivos.map(o => esc(o.etiqueta) + ' <b class="num pos">' + esc(fmt(o.precio, A)) + '</b>' + (o.rr ? ' (' + esc(o.rr) + 'R)' : '')).join(' · ') : '') +
+      (d.aseguramiento ? '<br>Zona de retiro parcial: <b class="num">' + esc(fmt(d.aseguramiento.precio, A)) + '</b>' + (d.aseguramiento.porcentaje ? ' · asegura el ' + esc(d.aseguramiento.porcentaje) + ' %' : '') + ' y lleva el stop a la entrada' : '') +
+      (d.tipo === 'respaldo' ? '<br>' + (r.sinAnalizador ? 'El análisis completo no está conectado en este servidor.' : r.pendiente ? 'El análisis completo está llegando; vuelve a tocar en unos segundos.' : 'El análisis completo no respondió en este bloque.') : '');
+  } else h = 'Sin dirección clara ahora. ' + (r.pendiente ? 'El análisis completo está llegando; vuelve a tocar en unos segundos.' : '');
   el.innerHTML = h + '<br><span style="font-size:13px">Nueva lectura en ' + min + ' min.</span>';
 }
 $('bAnalisis').onclick = verAnalisis;
