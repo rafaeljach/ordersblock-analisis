@@ -10,7 +10,7 @@ const { crearPrecios, ACTIVOS } = require('./precios');
 const { crearBots } = require('./bots');
 const { crearLector } = require('./analizador');
 
-const VERSION = 'prueba-4';
+const VERSION = 'prueba-5';
 const PORT = Number(process.env.PORT || 8095);
 const HOST = process.env.HOST || '127.0.0.1';
 const ADMIN_KEY = process.env.ADMIN_KEY || '';            // la escribe Rafael en el droplet; nunca en el código

@@ -74,7 +74,11 @@ async def main():
             await a.click('#bSonido'); chk('sonido se apaga', 'Sonido: no' in await a.inner_text('#bSonido')); await a.click('#bSonido')
             await a.click('#bAnalisis'); await a.wait_for_timeout(1200)
             txa = await a.inner_text('#analisis')
-            chk('nuestro algoritmo da LONG/SHORT con stop y objetivo', ('LONG' in txa or 'SHORT' in txa or 'Sin dirección' in txa) and ('Stop' in txa or 'Sin dirección' in txa))
+            chk('nuestro algoritmo da la dirección', 'LONG' in txa or 'SHORT' in txa or 'Sin dirección' in txa)
+            if await a.locator('#bObjetivos').count():
+                chk('objetivos ocultos al inicio', not await a.is_visible('#detObjetivos'))
+                await a.click('#bObjetivos'); await a.wait_for_timeout(300)
+                chk('botón Objetivos muestra entrada, stop y objetivo', await a.is_visible('#detObjetivos') and 'Stop' in await a.inner_text('#detObjetivos') and 'TP1' in await a.inner_text('#detObjetivos'))
             await a.screenshot(path=OUT + '/2_partida_movil.png', full_page=True)
             await z.click('#bVenta'); await z.wait_for_timeout(1200)
             await a.click('[data-cerrar="1"]'); await a.wait_for_timeout(1500)

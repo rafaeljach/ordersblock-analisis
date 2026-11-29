@@ -109,6 +109,7 @@ td.n,th.n{text-align:right}
         <div class="card" id="cardAnalisis">
           <div class="row"><h2 style="margin:0">Nuestro algoritmo</h2><button id="bAnalisis" class="buy" style="flex:0 0 auto">Ver análisis</button></div>
           <div id="analisis" aria-live="polite" class="dim" style="margin-top:8px">Gratis e ilimitado durante la partida. Es el mismo análisis para todos los jugadores y se renueva cada 30 minutos.</div>
+          <p class="dim" style="font-size:13px;margin:6px 0 0" id="analisisProx"></p>
           <p class="dim" style="font-size:13px;margin:8px 0 0">Análisis, no asesoría. Tú decides si operas.</p>
         </div>
         <div class="card" id="panelOrden">
@@ -356,7 +357,7 @@ function pintarVivo() {
   document.querySelectorAll('#tfs .chip').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.tf === tf)));
   document.querySelectorAll('#pcts .chip').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.p === pct)));
 }
-function abrirPartida(pid) { if (pid !== analisisPid) { analisisVisible = false; $('analisis').textContent = 'Gratis e ilimitado durante la partida. Es el mismo análisis para todos los jugadores y se renueva cada 30 minutos.'; } pidVista = pid; vista = 'partida'; $('nuevaPartida').classList.add('hide'); const p = partidaVista(); if (p) cargarHistoria(p.activo); mostrar(); pintarVivo(); dibujar(); }
+function abrirPartida(pid) { if (pid !== analisisPid) { analisisVisible = false; $('analisisProx').textContent = ''; $('analisis')._h = null; $('analisis').textContent = 'Gratis e ilimitado durante la partida. Es el mismo análisis para todos los jugadores y se renueva cada 30 minutos.'; } pidVista = pid; vista = 'partida'; $('nuevaPartida').classList.add('hide'); const p = partidaVista(); if (p) cargarHistoria(p.activo); mostrar(); pintarVivo(); dibujar(); }
 // ---- Sonido: latidos cuando vas perdiendo; "Congratulations!" o "You lost" al terminar ----
 let sonido = true; try { sonido = localStorage.getItem('cyg_sonido') !== 'no'; } catch (e) {}
 let ac = null, proxLatido = 0;
@@ -399,7 +400,10 @@ function resultado(p) {
   $('bResOk').focus();
 }
 // ---- Nuestro algoritmo (la lectura del analizador del bloque) ----
-let analisisVisible = false, analisisPid = null;
+let analisisVisible = false, analisisPid = null, verObjetivos = false;
+// El botón "Objetivos" se crea dentro de la tarjeta: se atiende por delegación.
+document.addEventListener('click', e => { const b = e.target.closest('#bObjetivos'); if (!b) return; verObjetivos = !verObjetivos;
+  const det = $('detObjetivos'); if (det) det.classList.toggle('hide', !verObjetivos); b.textContent = verObjetivos ? 'Ocultar objetivos' : 'Objetivos'; b.setAttribute('aria-expanded', String(verObjetivos)); });
 const fmt = (x, a) => x === null || x === undefined ? '—' : Number(x).toFixed(a === 'ORO' ? 2 : 1);
 async function verAnalisis() {
   const p = partidaVista(); if (!p) return;
@@ -407,18 +411,23 @@ async function verAnalisis() {
   const r = await api('analisis', { partida: p.id });
   if (!analisisVisible || analisisPid !== pidVista) return;     // cambió de partida mientras llegaba: no se mezcla
   const el = $('analisis');
-  if (r.error) { el.textContent = r.error; return; }
+  if (r.error) { el.textContent = r.error; el._h = null; return; }
   const d = r.detalle || {}, min = Math.max(1, Math.round(r.proximaMs / 60e3)), A = r.activo;
   let h;
   if (d.lado) {
-    const lado = d.lado === 'LONG' ? '<b class="pos">LONG (compra)</b>' : '<b class="neg">SHORT (venta)</b>';
-    h = (d.tipo === 'respaldo' ? 'Lectura de respaldo: ' : '') + lado + (d.probObjetivoPct !== null && d.probObjetivoPct !== undefined ? ' · ' + esc(d.probObjetivoPct) + ' % de llegar al primer objetivo antes que al stop' : '') +
-      '<br>Entrada <b class="num">' + esc(fmt(d.entrada, A)) + '</b> · Stop <b class="num neg">' + esc(fmt(d.sl, A)) + '</b>' +
-      ((d.objetivos || []).length ? '<br>Objetivos: ' + d.objetivos.map(o => esc(o.etiqueta) + ' <b class="num pos">' + esc(fmt(o.precio, A)) + '</b>' + (o.rr ? ' (' + esc(o.rr) + 'R)' : '')).join(' · ') : '') +
-      (d.aseguramiento ? '<br>Zona de retiro parcial: <b class="num">' + esc(fmt(d.aseguramiento.precio, A)) + '</b>' + (d.aseguramiento.porcentaje ? ' · asegura el ' + esc(d.aseguramiento.porcentaje) + ' %' : '') + ' y lleva el stop a la entrada' : '') +
+    // Primero la dirección; los niveles quedan detrás del botón "Objetivos".
+    const lado = d.lado === 'LONG' ? '<b class="pos" style="font-size:22px">LONG (compra)</b>' : '<b class="neg" style="font-size:22px">SHORT (venta)</b>';
+    const det = 'Entrada <b class="num">' + esc(fmt(d.entrada, A)) + '</b> · Stop <b class="num neg">' + esc(fmt(d.sl, A)) + '</b>' +
+      ((d.objetivos || []).length ? '<br>' + d.objetivos.map(o => esc(o.etiqueta) + ' <b class="num pos">' + esc(fmt(o.precio, A)) + '</b>' + (o.rr ? ' (' + esc(o.rr) + 'R)' : '')).join(' · ') : '') +
+      (d.aseguramiento ? '<br>Zona de retiro parcial: <b class="num">' + esc(fmt(d.aseguramiento.precio, A)) + '</b>' + (d.aseguramiento.porcentaje ? ' · asegura el ' + esc(d.aseguramiento.porcentaje) + ' %' : '') + ' y lleva el stop a la entrada' : '');
+    h = (d.tipo === 'respaldo' ? '<span style="font-size:13px">Lectura de respaldo</span><br>' : '') + lado +
+      (d.probObjetivoPct !== null && d.probObjetivoPct !== undefined ? '<br>' + esc(d.probObjetivoPct) + ' % de llegar al primer objetivo antes que al stop' : '') +
+      '<div style="margin-top:8px"><button id="bObjetivos" class="chip" aria-controls="detObjetivos" aria-expanded="' + verObjetivos + '">' + (verObjetivos ? 'Ocultar objetivos' : 'Objetivos') + '</button></div>' +
+      '<div id="detObjetivos" style="margin-top:8px"' + (verObjetivos ? '' : ' class="hide"') + '>' + det + '</div>' +
       (d.tipo === 'respaldo' ? '<br>' + (r.sinAnalizador ? 'El análisis completo no está conectado en este servidor.' : r.pendiente ? 'El análisis completo está llegando; vuelve a tocar en unos segundos.' : 'El análisis completo no respondió en este bloque.') : '');
   } else h = 'Sin dirección clara ahora. ' + (r.pendiente ? 'El análisis completo está llegando; vuelve a tocar en unos segundos.' : '');
-  el.innerHTML = h + '<br><span style="font-size:13px">Nueva lectura en ' + min + ' min.</span>';
+  setHTML(el, h);                                   // solo se reescribe si cambió: no se pierde el foco ni se relee cada minuto
+  $('analisisProx').textContent = 'Nueva lectura en ' + min + ' min.';
 }
 $('bAnalisis').onclick = verAnalisis;
 setInterval(() => { const p = partidaVista(); if (analisisVisible && vista === 'partida' && p && p.id === analisisPid && p.estado === 'en_curso') verAnalisis(); }, 60e3);
