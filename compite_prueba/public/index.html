@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compite y gana · prueba</title>
+<style>
+/* VOICE: sala de competencia rápida, clara, sin ruido de casino
+   IDEA: un tablero de marcador junto a un gráfico de mesa de operaciones
+   PICTURE: el gráfico de velas en vivo ocupa la parte alta de la pantalla
+   COLOUR and TYPE: pizarra verde profundo, menta para comprar, coral para vender, texto marfil; tipografía del sistema
+   LAYOUT: móvil primero: gráfico, marcador, botones; en pantalla ancha, gráfico a la izquierda y panel a la derecha */
+:root{color-scheme:dark;--bg:#0d1a19;--panel:#142523;--line:#24403c;--ink:#eef3ee;--dim:#9fb5ae;--buy:#2fd6a3;--sell:#ff6b55;--gold:#e8c45a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden;overflow-x:clip}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px max(4vw,14px);border-bottom:1px solid var(--line)}
+h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.01em}
+h2{font-size:18px;margin:0 0 8px}
+.fija{font-size:13px;color:var(--dim);padding:8px max(4vw,14px);border-bottom:1px solid var(--line)}
+main{padding:14px max(4vw,14px);max-width:1240px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:14px;color:var(--dim);margin:10px 0 4px}
+input,select{width:100%;font-size:16px;padding:11px;border-radius:8px;border:1px solid var(--line);background:#0a1413;color:var(--ink)}
+button{font:inherit;font-weight:700;min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:#1d3532;color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.big{width:100%;font-size:18px}
+.buy{background:var(--buy);color:#06231a;border-color:var(--buy)}
+.sell{background:var(--sell);color:#2a0802;border-color:var(--sell)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 0}
+.dim{color:var(--dim);font-size:14px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pos{color:var(--buy)}.neg{color:var(--sell)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
+.fig{position:relative;height:min(52vh,460px);min-height:260px;background:#091312;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:36px;padding:6px 12px;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.marcador{display:grid;gap:6px}
+.jug{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:#0f1e1c}
+.jug.yo{outline:1px solid var(--gold)}
+.reloj{font-size:clamp(20px,6vw,32px);font-weight:800;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right}
+.modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.modal .card{max-width:420px;width:100%}
+.hide{display:none!important}
+.fuente{position:absolute;left:8px;top:6px;font-size:12px;color:var(--dim);background:#091312cc;padding:2px 6px;border-radius:4px}
+.aviso{background:#3a2a10;border:1px solid var(--gold);color:#ffe6a6;border-radius:8px;padding:8px 10px;font-size:14px}
+@media(prefers-reduced-motion:no-preference){.pulse{animation:p 1.2s ease-in-out infinite}@keyframes p{50%{opacity:.5}}}
+</style>
+</head>
+<body>
+<header><h1>Compite y gana</h1><span class="dim" id="hdr">Prueba · dinero ficticio</span></header>
+<div class="fija">Gana el que más crece en la partida. También puedes perder tu inscripción. Esta es una prueba: el saldo es ficticio y no tiene valor.</div>
+<main>
+  <section id="vRegistro" class="card hide" style="max-width:460px">
+    <h2>Entrar a la prueba</h2>
+    <form id="fReg">
+      <label for="alias">Alias público (3 a 16 letras o números)</label>
+      <input id="alias" autocomplete="off" maxlength="16" required>
+      <label for="pais">País donde vives</label>
+      <select id="pais" required><option value="">Elige…</option><option value="CO">Colombia</option><option value="VE">Venezuela</option><option value="EC">Ecuador</option><option value="PE">Perú</option><option value="MX">México</option><option value="AR">Argentina</option><option value="CL">Chile</option><option value="PA">Panamá</option><option value="US">Estados Unidos</option><option value="ES">España</option><option value="OTRO">Otro</option></select>
+      <label class="row" style="color:var(--ink)"><input type="checkbox" id="mayor" style="width:auto;flex:0 0 auto"> <span>Declaro que soy mayor de 18 años</span></label>
+      <p id="regErr" class="neg" aria-live="polite"></p>
+      <button class="big buy" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <section id="vLobby" class="hide">
+    <div class="card">
+      <div class="row"><div><div class="dim">Saldo de prueba</div><div class="reloj num" id="saldo">—</div></div>
+        <div><div class="dim">Hoy</div><div id="hoy" class="num">—</div></div></div>
+      <p class="dim" id="cola"></p>
+      <div class="row"><button class="big buy" id="bBuscar">Buscar partida · 5 USD de prueba</button><button id="bCancelar" class="hide">Dejar de esperar</button></div>
+      <p id="lobErr" class="neg" aria-live="polite"></p>
+      <p class="dim">Partidas de <span id="dur">30</span> minutos entre 2 o 3 personas. Todos arrancan con 1.000 USD ficticios. Gana quien más haga crecer su saldo en %.</p>
+      <p class="dim">Si te desconectas más de <span id="descMin">5 minutos</span>, nuestro algoritmo analizará y operará por ti. Si ganas así, se descuenta el 50 % de tu ganancia.</p>
+    </div>
+    <div class="card"><h2>Mis partidas</h2><div id="misPartidas" class="dim">Aún no tienes partidas.</div></div>
+    <div class="card"><h2>Ranking</h2><div class="scroll"><table><thead><tr><th>Alias</th><th class="n">Ganadas</th><th class="n">Jugadas</th><th class="n">Neto USD</th><th class="n">Mejor %</th></tr></thead><tbody id="rank"></tbody></table></div></div>
+  </section>
+
+  <section id="vPartida" class="hide">
+    <div class="row" style="margin-bottom:10px"><button id="bVolver" style="flex:0 0 auto">← Sala</button><div id="otrasPartidas" class="chips"></div></div>
+    <div class="grid">
+      <div>
+        <div id="nuevaPartida" class="aviso hide" style="margin-bottom:8px" aria-live="polite"></div>
+        <div class="fig"><canvas id="cv" role="img" aria-label="Gráfico de velas del activo de la partida"></canvas><span class="fuente" id="fuente">Conectando…</span></div>
+        <div class="row" style="margin-top:8px"><div class="chips" id="tfs"><button class="chip" data-tf="1">1m</button><button class="chip" data-tf="5">5m</button><button class="chip" data-tf="15">15m</button></div><div class="num" style="text-align:right"><b id="activo">—</b> <span id="precio">—</span></div></div>
+      </div>
+      <div>
+        <div class="card"><div class="row"><div><div class="dim">Tiempo</div><div class="reloj num" id="reloj">—</div></div><div><div class="dim">Tu saldo</div><div class="reloj num" id="equity">—</div><div class="dim num" id="libre"></div></div></div>
+          <div class="marcador" id="marcador"></div></div>
+        <div class="card" id="panelOrden">
+          <div id="algoAviso" class="aviso hide">Estuviste desconectado: nuestro algoritmo analizó y operó por ti.</div>
+          <div class="dim">Monto de cada operación, sobre tu saldo libre (apalancamiento x30)</div>
+          <div class="chips" id="pcts" style="margin:6px 0 10px"><button class="chip" data-p="50">50 %</button><button class="chip" data-p="75">75 %</button><button class="chip" data-p="100">100 %</button></div>
+          <div class="row"><button class="big buy" id="bCompra">Comprar</button><button class="big sell" id="bVenta">Vender</button></div>
+          <div id="abiertas" style="margin-top:8px"></div>
+          <p class="dim" id="estadoOrden" aria-live="polite"></p>
+          <p class="dim">Operaciones: <b id="nOps">0</b> de 3 (pueden estar abiertas a la vez) · mínimo 1. Las órdenes se ejecutan al precio del servidor en ese instante.</p>
+          <table><tbody id="hist"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="vAdmin" class="hide card">
+    <h2>Administración de la prueba</h2>
+    <div class="row"><input id="akey" type="password" placeholder="Clave de administrador" autocomplete="off"><button id="bAdm" style="flex:0 0 auto">Ver</button></div>
+    <div class="row" style="margin-top:8px"><span class="dim">Duración de partida:</span><button class="chip" data-m="5">5 min</button><button class="chip" data-m="10">10 min</button><button class="chip" data-m="15">15 min</button><button class="chip" data-m="30">30 min</button></div>
+    <pre id="adm" style="white-space:pre-wrap;font-size:13px"></pre>
+  </section>
+</main>
+
+<div class="modal hide" id="mAdv"><div class="card" role="dialog" aria-modal="true" aria-labelledby="advT"><h2 id="advT">Estás perdiendo.</h2><p>¿Estás seguro de que deseas seguir?</p>
+  <div class="row"><button class="buy" id="bSeguir">Estoy de acuerdo, seguir jugando</button><button id="bSalir">Salir</button></div></div></div>
+<div class="modal hide" id="mRes"><div class="card" role="dialog" aria-modal="true" aria-labelledby="resT"><h2 id="resT">Resultado</h2><p id="resP"></p><table><tbody id="resTab"></tbody></table><button class="big" id="bResOk" style="margin-top:10px">Volver a la sala</button></div></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd = x => (Math.round(x * 100) / 100).toFixed(2) + ' USD';
+const NOMBRE = { BTC: 'BTC', ORO: 'Oro (PAXG)' };
+const CB = { BTC: 'BTC-USD', ORO: 'PAXG-USD' }, KR = { BTC: 'BTC/USD', ORO: 'PAXG/USD' };
+let token = null; try { token = localStorage.getItem('cyg_token'); } catch (e) {}
+let est = null, vista = 'lobby', pidVista = null, tf = 1, pct = 50, vistos = new Set(), desfase = 0, enviando = false, colaRes = [];
+const setHTML = (el, h) => { if (el._h !== h) { el.innerHTML = h; el._h = h; } };   // no rehace lo que no cambió
+const ahoraSrv = () => Date.now() + desfase;
+const velas = { BTC: [], ORO: [] }, ultimo = {};
+let fuenteDirecta = null, ultimoDirecto = 0;
+
+async function api(r, b) {
+  let res;
+  try { res = await fetch('/api/' + r, { method: 'POST', headers: { 'content-type': 'application/json', 'x-token': token || '' }, body: JSON.stringify(b || {}) }); }
+  catch (e) { return { error: 'Sin conexión, intenta de nuevo' }; }
+  const j = await res.json().catch(() => ({ error: 'Sin respuesta' }));
+  if (res.status === 401) { try { localStorage.removeItem('cyg_token'); } catch (e) {} token = null; est = null; if (es) { es.close(); es = null; } mostrar(); }
+  return j;
+}
+
+// ---- precios directo del exchange (no pasan por el servidor) ----
+function tick(a, p, t, f) {
+  if (!(p > 0)) return;
+  ultimo[a] = p;
+  const m = Math.floor(t / 60e3) * 60e3, v = velas[a], u = v[v.length - 1];
+  if (u && u.t === m) { u.h = Math.max(u.h, p); u.l = Math.min(u.l, p); u.c = p; }
+  else if (!u || m > u.t) { v.push({ t: m, o: p, h: p, l: p, c: p }); if (v.length > 600) v.shift(); }
+  if (f) { fuenteDirecta = f; ultimoDirecto = Date.now(); }
+}
+let ws = null, intento = 0;
+function conectarDirecto() {
+  const usarKraken = intento % 2 === 1; intento++;
+  try { ws && ws.close(); } catch (e) {}
+  try { ws = new WebSocket(usarKraken ? 'wss://ws.kraken.com/v2' : 'wss://ws-feed.exchange.coinbase.com'); } catch (e) { return setTimeout(conectarDirecto, 3000); }
+  const nombre = usarKraken ? 'Kraken' : 'Coinbase';
+  ws.onopen = () => ws.send(JSON.stringify(usarKraken ? { method: 'subscribe', params: { channel: 'ticker', symbol: ['BTC/USD', 'PAXG/USD'] } }
+    : { type: 'subscribe', product_ids: ['BTC-USD', 'PAXG-USD'], channels: ['ticker'] }));
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (!usarKraken && m.type === 'ticker') { const a = m.product_id === 'BTC-USD' ? 'BTC' : m.product_id === 'PAXG-USD' ? 'ORO' : null; if (a) tick(a, +m.price, Date.parse(m.time) || ahoraSrv(), nombre); }
+    if (usarKraken && m.channel === 'ticker' && Array.isArray(m.data)) for (const d of m.data) { const a = d.symbol === 'BTC/USD' ? 'BTC' : d.symbol === 'PAXG/USD' ? 'ORO' : null; if (a) tick(a, +d.last, ahoraSrv(), nombre); }
+  };
+  ws.onclose = () => setTimeout(conectarDirecto, 2000);
+}
+setInterval(() => { if (ws && ws.readyState === 1 && Date.now() - ultimoDirecto > 12e3) { try { ws.close(); } catch (e) {} } }, 4000);
+
+async function cargarHistoria(a) {
+  try { const v = await (await fetch('/api/velas?activo=' + a)).json(); if (Array.isArray(v) && v.length) { const viejas = velas[a].filter(x => x.t > v[v.length - 1].t); velas[a] = v.concat(viejas); } } catch (e) {}
+}
+
+// ---- eventos del servidor (estado de partidas y precio de respaldo) ----
+let es = null, esperaRe = 1000, reTimer = null;
+function reintentar() { clearTimeout(reTimer); $('hdr').textContent = 'Reconectando…'; reTimer = setTimeout(conectarEventos, esperaRe); esperaRe = Math.min(esperaRe * 2, 30e3); }
+async function conectarEventos() {
+  if (es) { es.close(); es = null; }
+  if (!token) return;
+  const r = await api('boleto');          // boleto de un solo uso: el token no viaja en la URL
+  if (!token) return;                     // la sesión ya no existe: se muestra el registro
+  if (!r.boleto) { reintentar(); if (r.pestanas) $('hdr').textContent = r.error; return; }
+  es = new EventSource('/api/eventos?boleto=' + encodeURIComponent(r.boleto));
+  es.onopen = () => { esperaRe = 1000; };
+  es.onerror = () => { if (es) es.close(); es = null; reintentar(); };
+  es.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.tipo === 'precio') { for (const [a, x] of Object.entries(m.precios)) if (x && Date.now() - ultimoDirecto > 5e3) tick(a, x.p, x.t, null); }
+    if (m.tipo === 'estado') { desfase = m.t - Date.now(); est = m; pintar(); }
+  };
+}
+
+// ---- gráfico ----
+const cv = $('cv');
+function agregadas(a) {
+  const src = velas[a], ms = tf * 60e3, out = [];
+  for (const v of src) { const k = Math.floor(v.t / ms) * ms, u = out[out.length - 1];
+    if (u && u.t === k) { u.h = Math.max(u.h, v.h); u.l = Math.min(u.l, v.l); u.c = v.c; } else out.push({ t: k, o: v.o, h: v.h, l: v.l, c: v.c }); }
+  return out;
+}
+function dibujar() {
+  const p = partidaVista(); if (!p || vista !== 'partida') return;
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  const CW = Math.round(W * dpr), CH = Math.round(H * dpr);
+  if (cv.width !== CW || cv.height !== CH) { cv.width = CW; cv.height = CH; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const PR = 72, ancho = W < 520 ? 7 : 9, n = Math.max(10, Math.floor((W - PR) / ancho));
+  const vs = agregadas(p.activo).slice(-n); if (!vs.length) return;
+  const yo = p.jugadores.find(j => j.yo);
+  let hi = Math.max(...vs.map(v => v.h)), lo = Math.min(...vs.map(v => v.l));
+  for (const s of (yo ? yo.posiciones : [])) { hi = Math.max(hi, s.entrada); lo = Math.min(lo, s.entrada); }
+  const pad = (hi - lo) * 0.08 || hi * 0.001; hi += pad; lo -= pad;
+  const Y = v => 10 + (hi - v) / (hi - lo) * (H - 30);
+  const dec = hi - lo < 50 ? 2 : 0;
+  g.strokeStyle = '#1b302d'; g.fillStyle = '#9fb5ae'; g.font = '12px system-ui'; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); g.beginPath(); g.moveTo(0, y); g.lineTo(W - PR, y); g.stroke(); g.fillText(v.toFixed(dec), W - PR + 6, y + 4); }
+  vs.forEach((v, i) => {
+    const x = i * ancho + ancho / 2, up = v.c >= v.o;
+    g.strokeStyle = g.fillStyle = up ? '#2fd6a3' : '#ff6b55';
+    g.beginPath(); g.moveTo(x, Y(v.h)); g.lineTo(x, Y(v.l)); g.stroke();
+    const y1 = Y(Math.max(v.o, v.c)), y2 = Y(Math.min(v.o, v.c)); g.fillRect(x - ancho * 0.35, y1, ancho * 0.7, Math.max(1, y2 - y1));
+  });
+  const ult = vs[vs.length - 1].c, yu = Y(ult);
+  g.setLineDash([4, 4]); g.strokeStyle = '#eef3ee'; g.beginPath(); g.moveTo(0, yu); g.lineTo(W - PR, yu); g.stroke();
+  // Etiquetas de entrada a la izquierda, de arriba hacia abajo, sin encimarse.
+  let yPrev = -Infinity;
+  [...(yo ? yo.posiciones : [])].sort((a, b) => Y(a.entrada) - Y(b.entrada)).forEach(s => {
+    const ye = Y(s.entrada); g.strokeStyle = '#e8c45a'; g.beginPath(); g.moveTo(0, ye); g.lineTo(W - PR, ye); g.stroke();
+    const yt = Math.max(12, ye - 5, yPrev + 14); yPrev = yt;
+    g.fillStyle = '#e8c45a'; g.fillText('#' + s.id + ' ' + (s.dir === 1 ? 'Compra ' : 'Venta ') + s.pct + ' %', 8, yt); });
+  g.setLineDash([]); g.fillStyle = '#eef3ee'; g.fillRect(W - PR + 2, yu - 9, PR - 4, 18); g.fillStyle = '#0d1a19'; g.fillText(ult.toFixed(ult > 1000 ? 1 : 2), W - PR + 6, yu + 4);
+}
+if (window.ResizeObserver) { const roCv = new ResizeObserver(dibujar); roCv.observe(cv); }
+setInterval(() => { dibujar(); pintarVivo(); }, 500);   // la vela se mueve cada 0.5 s como máximo
+
+// ---- pantallas ----
+function partidaVista() { return est && est.partidas.find(p => p.id === pidVista); }
+function mostrar() {
+  const admin = location.hash === '#admin';
+  $('vAdmin').classList.toggle('hide', !admin);
+  $('vRegistro').classList.toggle('hide', admin || !!token);
+  $('vLobby').classList.toggle('hide', admin || !token || vista !== 'lobby');
+  $('vPartida').classList.toggle('hide', admin || !token || vista !== 'partida');
+}
+function pintar() {
+  if (!est) return;
+  const u = est.usuario;
+  $('hdr').textContent = u.alias + ' · prueba';
+  $('saldo').textContent = usd(u.disponible);
+  $('hoy').textContent = u.hoy.partidas + ' de 100 partidas';
+  $('dur').textContent = est.duracionMin;
+  $('cola').textContent = u.enCola ? 'Buscando rival… (' + est.cola + ' esperando)' : est.cola ? est.cola + ' persona(s) esperando partida' : '';
+  $('cola').classList.toggle('pulse', !!u.enCola);
+  $('bCancelar').classList.toggle('hide', !u.enCola);
+  $('mAdv').classList.toggle('hide', !u.hoy.advertencia);
+  { const sg = est.duracionMin * 10, m = Math.floor(sg / 60), x = sg % 60; $('descMin').textContent = m === 0 ? x + ' segundos' : m + (m === 1 ? ' minuto' : ' minutos') + (x ? ' y ' + x + ' segundos' : ''); }
+  const etiqueta = p => p.estado === 'en_curso' ? 'en curso' : p.estado === 'anulada' ? 'anulada · inscripción devuelta' : 'terminada';
+  setHTML($('misPartidas'), est.partidas.length ? est.partidas.map(p => '<div class="row" style="margin:6px 0"><span>' + esc(NOMBRE[p.activo]) + ' · ' + etiqueta(p) + '</span>' + (p.estado === 'anulada' ? '' : '<button data-pid="' + esc(p.id) + '">' + (p.estado === 'en_curso' ? 'Entrar' : 'Ver') + '</button>') + '</div>').join('') : 'Aún no tienes partidas.');
+  // Una partida nueva se abre sola solo si estás en la sala; si ya juegas otra, se avisa sin cambiar de pantalla.
+  for (const p of est.partidas) if (p.estado === 'en_curso' && !vistos.has(p.id)) {
+    vistos.add(p.id);
+    if (vista === 'lobby') abrirPartida(p.id);
+    else if (p.id !== pidVista) { $('nuevaPartida').textContent = 'Empezó tu otra partida (' + NOMBRE[p.activo] + '). Tócala arriba para verla.'; $('nuevaPartida').classList.remove('hide'); }
+  }
+  for (const p of est.partidas) if (p.estado === 'terminada' && p.resultado && !vistos.has('r' + p.id)) { vistos.add('r' + p.id); colaRes.push(p); }
+  for (const p of est.partidas) if (p.estado === 'anulada' && p.id === pidVista && !vistos.has('a' + p.id)) { vistos.add('a' + p.id); $('nuevaPartida').textContent = 'Esta partida se anuló (' + (p.motivo || 'falla del servidor') + '). Se devolvió tu inscripción.'; $('nuevaPartida').classList.remove('hide'); }
+  if (colaRes.length && $('mRes').classList.contains('hide')) resultado(colaRes.shift());
+  if (vista === 'partida' && !partidaVista()) { vista = 'lobby'; rank(); }
+  const vivas = est.partidas.filter(p => p.estado === 'en_curso');
+  setHTML($('otrasPartidas'), vivas.length > 1 || (vivas.length && !vivas.some(p => p.id === pidVista)) ? vivas.map(p => '<button class="chip" aria-pressed="' + (p.id === pidVista) + '" data-pid="' + esc(p.id) + '">' + esc(NOMBRE[p.activo]) + '</button>').join('') : '');
+  pintarVivo(); mostrar();
+}
+function pintarVivo() {
+  const p = partidaVista(); if (!p) return;
+  const yo = p.jugadores.find(j => j.yo);
+  const pr = ultimo[p.activo];
+  $('activo').textContent = NOMBRE[p.activo];
+  $('precio').textContent = pr ? pr.toFixed(pr > 1000 ? 1 : 2) : '—';
+  const rest = Math.max(0, p.tFin - ahoraSrv());
+  $('reloj').textContent = p.estado === 'en_curso' ? String(Math.floor(rest / 60e3)).padStart(2, '0') + ':' + String(Math.floor(rest / 1000) % 60).padStart(2, '0') : 'Terminó';
+  $('equity').textContent = usd(yo.equity);
+  setHTML($('marcador'), [...p.jugadores].sort((a, b) => b.crecimiento - a.crecimiento).map(j => '<div class="jug' + (j.yo ? ' yo' : '') + '"><span>' + esc(j.alias) + (j.yo ? ' (tú)' : '') + (j.algoritmo ? ' · algoritmo' : '') + (j.perdio ? ' · Perdió' : '') + '</span><span class="num ' + (j.crecimiento > 0 ? 'pos' : j.crecimiento < 0 ? 'neg' : '') + '">' + (j.crecimiento > 0 ? '+' : '') + j.crecimiento.toFixed(2) + ' % · ' + j.ops + ' op</span></div>').join(''));
+  const fresco = Date.now() - ultimoDirecto < 5e3;
+  $('fuente').textContent = fresco ? 'Precio directo: ' + fuenteDirecta : 'Precio por el servidor (respaldo)';
+  $('nOps').textContent = yo.historial.length + yo.posiciones.length;
+  $('libre').textContent = 'Libre: ' + usd(yo.libre);
+  $('bCompra').textContent = 'Comprar ' + NOMBRE[p.activo]; $('bVenta').textContent = 'Vender ' + NOMBRE[p.activo];
+  const abierto = yo.posiciones.length > 0, enCurso = p.estado === 'en_curso';
+  $('bCompra').disabled = $('bVenta').disabled = enviando || !enCurso || !!yo.bloqueo;
+  // Las filas se crean una vez por operación; cada segundo solo cambia el número (el botón no se rehace).
+  setHTML($('abiertas'), yo.posiciones.map(s => '<div class="row" style="margin:6px 0"><span class="num">#' + s.id + ' ' + (s.dir === 1 ? 'Compra' : 'Venta') + ' ' + s.pct + ' %' + (s.algo ? ' · algoritmo' : '') + ' <b data-pnl="' + s.id + '"></b></span><button data-cerrar="' + s.id + '" style="flex:0 0 auto">Cerrar #' + s.id + '</button></div>').join(''));
+  for (const s of yo.posiciones) { const b = document.querySelector('[data-pnl="' + s.id + '"]'); if (b) { b.textContent = (s.pnl >= 0 ? '+' : '') + s.pnl.toFixed(2); b.className = s.pnl >= 0 ? 'pos' : 'neg'; } }
+  document.querySelectorAll('[data-cerrar]').forEach(b => { b.disabled = enviando || !enCurso; });
+  if (!enviando && !$('estadoOrden')._fijo) $('estadoOrden').textContent = !enCurso ? 'La partida terminó.' : yo.bloqueo ? yo.bloqueo : abierto ? '' : 'Elige el monto y abre a mercado.';
+  $('algoAviso').classList.toggle('hide', !yo.historial.some(o => o.algo) && !yo.posiciones.some(s => s.algo));
+  setHTML($('hist'), yo.historial.map(o => '<tr><td>' + (o.dir === 1 ? 'Compra' : 'Venta') + ' ' + o.pct + ' %' + (o.algo ? ' · algoritmo' : '') + '</td><td class="n num ' + (o.pnl >= 0 ? 'pos' : 'neg') + '">' + (o.pnl >= 0 ? '+' : '') + o.pnl.toFixed(2) + '</td></tr>').join(''));
+  document.querySelectorAll('#tfs .chip').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.tf === tf)));
+  document.querySelectorAll('#pcts .chip').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.p === pct)));
+}
+function abrirPartida(pid) { pidVista = pid; vista = 'partida'; $('nuevaPartida').classList.add('hide'); const p = partidaVista(); if (p) cargarHistoria(p.activo); mostrar(); pintarVivo(); dibujar(); }
+function resultado(p) {
+  $('mRes').classList.remove('hide');
+  const yo = p.jugadores.find(j => j.yo), r = p.resultado;
+  const gane = yo.pago > 0 && r.ganador && r.orden[0] && r.orden[0].alias === yo.alias;
+  $('resT').textContent = r.caso === 'nadie_opero' ? 'Nadie operó' : gane ? 'Ganaste' : 'Perdiste esta partida';
+  $('resP').textContent = 'Recibes ' + usd(yo.pago || 0) + ' de prueba.' + (r.caso.includes('todos_negativos') ? ' Todos terminaron en negativo: el premio baja.' : '') + (r.caso.includes('algoritmo') && gane ? ' Ganó nuestro algoritmo por ti: se descuenta el 50 % de la ganancia.' : '');
+  $('resTab').innerHTML = r.orden.map((o, i) => '<tr><td>' + (i + 1) + '. ' + esc(o.alias) + (o.perdio ? ' · Perdió' : '') + '</td><td class="n num">' + (o.crecimiento > 0 ? '+' : '') + o.crecimiento.toFixed(2) + ' %</td></tr>').join('');
+  $('bResOk').focus();
+}
+async function rank() {
+  try { const r = await (await fetch('/api/ranking')).json();
+    setHTML($('rank'), r.length ? r.map(x => '<tr><td>' + esc(x.alias) + '</td><td class="n num">' + x.ganadas + '</td><td class="n num">' + x.jugadas + '</td><td class="n num">' + x.neto.toFixed(2) + '</td><td class="n num">' + (x.mejor === null ? '—' : x.mejor.toFixed(2)) + '</td></tr>').join('') : '<tr><td colspan="5" class="dim">Todavía no hay partidas terminadas.</td></tr>');
+  } catch (e) {}
+}
+
+// ---- eventos de la página ----
+$('fReg').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await api('registro', { alias: $('alias').value.trim(), pais: $('pais').value, mayor18: $('mayor').checked });
+  if (r.error) { $('regErr').textContent = r.error; return; }
+  token = r.token; try { localStorage.setItem('cyg_token', token); } catch (e) {}
+  conectarEventos(); mostrar();
+});
+$('bBuscar').onclick = async () => { const r = await api('buscar'); $('lobErr').textContent = r.error || ''; };
+$('bCancelar').onclick = async () => { const r = await api('cancelar'); $('lobErr').textContent = r.error || ''; };
+$('bVolver').onclick = () => { vista = 'lobby'; mostrar(); rank(); };
+$('bResOk').onclick = () => { $('mRes').classList.add('hide'); if (colaRes.length) return resultado(colaRes.shift()); vista = 'lobby'; mostrar(); rank(); };
+$('bSeguir').onclick = () => api('advertencia', { acepta: true });
+$('bSalir').onclick = async () => { await api('advertencia', { acepta: false }); vista = 'lobby'; mostrar(); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-pid]'); if (b) abrirPartida(b.dataset.pid); });
+$('tfs').onclick = e => { const b = e.target.closest('[data-tf]'); if (b) { tf = +b.dataset.tf; pintarVivo(); dibujar(); } };
+$('pcts').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { pct = +b.dataset.p; pintarVivo(); } };
+async function ordenar(accion, dir, posicion) {
+  if (enviando) return;
+  const pid = pidVista;                    // la orden va a la partida que se ve al tocar
+  enviando = true; $('estadoOrden').textContent = 'Enviando…'; pintarVivo();
+  const r = await api('orden', { partida: pid, accion, dir, pct, posicion });
+  enviando = false;
+  const el = $('estadoOrden'); el.textContent = r.error ? r.error : (accion === 'cerrar' ? 'Cerrada' : 'Abierta') + ' a ' + Number(r.precio).toFixed(r.precio > 1000 ? 1 : 2);
+  el._fijo = true; setTimeout(() => { el._fijo = false; }, 3000);
+  pintarVivo();
+}
+$('bCompra').onclick = () => ordenar('abrir', 1);
+$('bVenta').onclick = () => ordenar('abrir', -1);
+$('abiertas').onclick = e => { const b = e.target.closest('[data-cerrar]'); if (b && !b.disabled) ordenar('cerrar', null, +b.dataset.cerrar); };
+// administración
+async function adm(r, b) {
+  const res = await fetch('/api/admin/' + r, { method: b ? 'POST' : 'GET', headers: { 'x-admin-key': $('akey').value, 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+  $('adm').textContent = JSON.stringify(await res.json(), null, 2);
+}
+$('bAdm').onclick = () => adm('resumen');
+document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => adm('duracion', { minutos: +b.dataset.m }));
+addEventListener('hashchange', mostrar);
+
+mostrar(); rank(); setInterval(rank, 30e3);
+conectarDirecto(); cargarHistoria('BTC'); cargarHistoria('ORO');
+if (token) conectarEventos();
+}
+</script>
+</body>
+</html>
