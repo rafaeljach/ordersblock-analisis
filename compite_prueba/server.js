@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const R = require('./reglas');
 const { crearPrecios, ACTIVOS } = require('./precios');
+const { crearBots } = require('./bots');
 
 const VERSION = 'prueba-1';
 const PORT = Number(process.env.PORT || 8095);
@@ -18,7 +19,9 @@ const ESPERA_TERCERO_MS = Number(process.env.ESPERA_TERCERO_MS || 15e3);
 const MAX_USUARIOS = Number(process.env.MAX_USUARIOS || 1000);
 const PAISES = ['CO', 'VE', 'EC', 'PE', 'MX', 'AR', 'CL', 'PA', 'US', 'ES', 'OTRO'];
 
-function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () => Date.now(), log = console.log, archivo = DATA, adminKey = ADMIN_KEY, frescoMs = 5e3 } = {}) {
+function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () => Date.now(), log = console.log, archivo = DATA, adminKey = ADMIN_KEY, frescoMs = 5e3,
+  nBots = Number(process.env.BOTS ?? 6), analizadorUrl = process.env.ANALIZADOR_URL || 'http://127.0.0.1:8091', apiKeyAnalizador = process.env.ORDERSBLOCK_API_KEY || '',
+  fetchFn = (typeof fetch === 'function' ? fetch : null), maxPartidasBots = Number(process.env.MAX_PARTIDAS_BOTS || 3) } = {}) {
   const precios = crearPrecios({ modo: modoPrecios, log, ahora });
   const cfg = { ...R.CFG };
   let S = { usuarios: {}, partidas: {}, historial: [], libro: [], cola: [], advertencias: [], cfg: { duracionMin: 30 } };
@@ -29,8 +32,8 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
   const sse = {};                   // id -> Set(res)
   const tickets = {};               // boleto de un solo uso para abrir eventos (el token no viaja en la URL)
   const limIP = {};                 // ip -> {clave: {desde, n}}
-  // Límite de precio fresco: BTC opera a cada segundo; el oro (PAXG) opera menos.
-  const limite = a => a === 'ORO' ? frescoMs * 12 : frescoMs;
+  // Límite de precio fresco: BTC 5 s; oro 15 s (Kraken lo mueve con cada cambio de la punta, pero hay ratos quietos).
+  const limite = a => a === 'ORO' ? frescoMs * 3 : frescoMs;
   const fresco = (a, t) => !!precios.ultimo[a] && t - (precios.vivo[a] || 0) <= limite(a);
   function cuota(ip, clave, max, ventanaMs) {
     const x = (limIP[ip] = limIP[ip] || {}), t = ahora();
@@ -67,6 +70,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
 
   function registrar(alias, pais, mayor) {
     if (!/^[A-Za-z0-9_]{3,16}$/.test(alias || '')) return { error: 'El alias va de 3 a 16 letras, números o _' };
+    if (/^bot_/i.test(alias)) return { error: 'Los alias que empiezan con bot_ son de los bots de práctica' };
     if (!PAISES.includes(pais)) return { error: 'Elige tu país de residencia' };
     if (mayor !== true) return { error: 'Debes declarar que eres mayor de 18 años' };
     if (Object.values(S.usuarios).some(u => u.alias.toLowerCase() === alias.toLowerCase())) return { error: 'Ese alias ya existe' };
@@ -85,6 +89,18 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
     u.saldo = R.r2(u.saldo + m); sucio = true;
   }
 
+  // ---- Bots: cuentas marcadas, país BOT (sus cifras van aparte de las nacionales e internacionales) ----
+  function registrarBot(alias) {
+    const ex = Object.values(S.usuarios).find(u => u.alias === alias && u.bot);
+    if (ex) return ex.id;
+    const id = 'b' + crypto.randomBytes(5).toString('hex');
+    const u = { id, alias, pais: 'BOT', bot: true, th: sha(crypto.randomBytes(24).toString('hex')), saldo: 0, creado: ahora(), stats: { jugadas: 0, ganadas: 0, neto: 0, mejor: null } };
+    S.usuarios[id] = u; tokens[u.th] = id; recargar(u, 100, 'Saldo de bots (entrenamiento)');
+    return id;
+  }
+  const bots = nBots > 0 ? crearBots({ S, cfg, ahora, log, registrarBot, recargar, analizadorUrl, apiKey: apiKeyAnalizador, fetchFn, cantidad: nBots }) : null;
+  const esBot = id => !!(S.usuarios[id] && S.usuarios[id].bot);
+
   function buscar(u) {
     const d = dia(u);
     if (d.pendiente) return { error: 'Responde la advertencia antes de seguir', advertencia: true };
@@ -100,32 +116,53 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
     S.cola.splice(i, 1); sucio = true; return { ok: true };
   }
 
-  function emparejar() {
-    if (!S.cola.length) return;
-    const t = ahora();
-    const distintos = [];
-    for (const c of S.cola) if (!distintos.some(x => x.id === c.id)) distintos.push(c);
-    let n = 0;
-    if (distintos.length >= 3) n = 3;
-    else if (distintos.length === 2 && t - distintos[0].t >= ESPERA_TERCERO_MS) n = 2;
-    if (!n) return;
-    const elegidos = distintos.slice(0, n);
-    const opciones = ACTIVOS.filter(a => fresco(a, t) && (a !== 'ORO' || (R.oroAbierto(t) && R.oroAbierto(t + cfg.DURACION_MS))));
-    if (!opciones.length) return;   // sin precio fresco no arranca
-    const activo = opciones[crypto.randomInt(opciones.length)];
-    for (const e of elegidos) S.cola.splice(S.cola.indexOf(e), 1);
+  function opcionesActivo(t) { return ACTIVOS.filter(a => fresco(a, t) && (a !== 'ORO' || (R.oroAbierto(t) && R.oroAbierto(t + cfg.DURACION_MS)))); }
+  function crearPartida(ids, t, activo) {
     const pid = 'p' + crypto.randomBytes(4).toString('hex');
-    const p = R.nuevaPartida(pid, activo, elegidos.map(e => ({ id: e.id, alias: S.usuarios[e.id].alias })), t, cfg);
+    const p = R.nuevaPartida(pid, activo, ids.map(id => ({ id, alias: S.usuarios[id].alias })), t, cfg);
     const lineas = [];
     for (const j of p.jugadores) {
+      const u = S.usuarios[j.id];
+      if (u.bot && bots) bots.mantenerSaldo(u);
       lineas.push({ cuenta: 'pasivo:custodia:' + j.id, debe: cfg.INSCRIPCION });
-      const u = S.usuarios[j.id]; u.saldo = R.r2(u.saldo - cfg.INSCRIPCION); dia(u).partidas++;
-      if (!(sse[j.id] && sse[j.id].size)) j.desconectadoDesde = t;
+      u.saldo = R.r2(u.saldo - cfg.INSCRIPCION); if (!u.bot) dia(u).partidas++;
+      if (!u.bot && !(sse[j.id] && sse[j.id].size)) j.desconectadoDesde = t;
     }
-    lineas.push({ cuenta: 'pasivo:en_juego:' + pid, haber: R.r2(n * cfg.INSCRIPCION) });
+    lineas.push({ cuenta: 'pasivo:en_juego:' + pid, haber: R.r2(ids.length * cfg.INSCRIPCION) });
     R.asiento(S.libro, t, 'Inscripciones partida ' + pid, lineas, { partida: pid });
     S.partidas[pid] = p; sucio = true;
     log('Partida ' + pid + ' ' + activo + ' con ' + p.jugadores.map(j => j.alias).join(', '));
+    return p;
+  }
+  function emparejar() {
+    const t = ahora();
+    const opciones = opcionesActivo(t);
+    if (!opciones.length) return;   // sin precio fresco no arranca nada
+    // 1) Personas: 3 si hay 3 esperando; 2 si llevan 15 s; una sola que lleva 15 s juega con un bot.
+    if (S.cola.length) {
+      const distintos = [];
+      for (const c of S.cola) if (!distintos.some(x => x.id === c.id)) distintos.push(c);
+      let ids = null;
+      if (distintos.length >= 3) ids = distintos.slice(0, 3).map(c => c.id);
+      else if (distintos.length === 2 && t - distintos[0].t >= ESPERA_TERCERO_MS) ids = distintos.map(c => c.id);
+      else if (distintos.length === 1 && t - distintos[0].t >= ESPERA_TERCERO_MS && bots) {
+        const libre = bots.libres(activasDe, cfg.MAX_SIMULTANEAS);
+        if (libre.length) ids = [distintos[0].id, libre[crypto.randomInt(libre.length)].id];
+      }
+      if (ids) {
+        for (const id of ids) { const i = S.cola.findIndex(c => c.id === id); if (i >= 0) S.cola.splice(i, 1); }
+        crearPartida(ids, t, opciones[crypto.randomInt(opciones.length)]);
+      }
+    }
+    // 2) Bots entre ellos: hasta maxPartidasBots a la vez, con bots que no estén jugando.
+    if (bots) {
+      const entreBots = Object.values(S.partidas).filter(p => p.estado === 'en_curso' && p.jugadores.every(j => esBot(j.id))).length;
+      if (entreBots < maxPartidasBots) {
+        const libres = bots.libres(activasDe, 1).sort(() => Math.random() - 0.5);
+        const n = libres.length >= 3 && Math.random() < 0.4 ? 3 : 2;
+        if (libres.length >= n) crearPartida(libres.slice(0, n).map(b => b.id), t, opciones[crypto.randomInt(opciones.length)]);
+      }
+    }
   }
 
   function anular(p, motivo) {
@@ -145,11 +182,12 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
       if (res.ganador === j.id) u.stats.ganadas++;
       const g = R.r2((j.saldo - cfg.SALDO_FICTICIO) / cfg.SALDO_FICTICIO * 100);
       if (j.ops.length && (u.stats.mejor === null || g > u.stats.mejor)) u.stats.mejor = g;
-      if (pago < cfg.INSCRIPCION) {
+      if (pago < cfg.INSCRIPCION && !u.bot) {
         const d = dia(u); d.perdidas++;
         if (d.perdidas >= 3 && !d.advertida) { d.advertida = true; d.pendiente = true; }
       }
     }
+    if (bots) bots.aprender(p, res);   // también registra lo que hicieron las personas (sin usarlo contra ellas)
     sucio = true;
     log('Fin ' + p.id + ' · ' + res.caso + ' · ganador ' + (res.ganador ? S.usuarios[res.ganador].alias : 'nadie'));
   }
@@ -169,8 +207,12 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
       }
       if (!ok) continue;               // con precio viejo no se cierra ni se abre nada
       if (R.vigilar(p, u.p, t).length) sucio = true;
-      if (t - ultimoAlgo >= 5e3) { if (R.turnoAlgoritmo(p, u.p, t, precios.velas[p.activo]).length) sucio = true; }
+      if (t - ultimoAlgo >= 5e3) {
+        if (R.turnoAlgoritmo(p, u.p, t, precios.velas[p.activo]).length) sucio = true;
+        if (bots && p.jugadores.some(j => esBot(j.id))) { bots.turno(p, t, u.p, precios.velas[p.activo]); sucio = true; }
+      }
     }
+    if (bots && t - ultimoAlgo >= 5e3) bots.medirAciertos(t, a => fresco(a, t) ? precios.ultimo[a].p : null);
     if (t - ultimoAlgo >= 5e3) ultimoAlgo = t;
     if (t - ultimoArchivo >= 60e3) { ultimoArchivo = t; archivar(t); }
   }
@@ -210,7 +252,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
     const precio = pr ? pr.p : null;
     return { id: p.id, activo: p.activo, estado: p.estado, motivo: p.motivo || null, t0: p.t0, tFin: p.tFin, gapMs: p.gapMs, resultado: p.resultado,
       jugadores: p.jugadores.map(j => {
-        const v = { alias: j.alias, yo: j.id === yo, crecimiento: precio ? R.r2(R.crecimiento(j, precio) * 100) : 0,
+        const v = { alias: j.alias, yo: j.id === yo, bot: esBot(j.id), crecimiento: precio ? R.r2(R.crecimiento(j, precio) * 100) : 0,
           ops: j.ops.length + j.posiciones.length, perdio: j.perdio, algoritmo: j.desconectadoDesde !== null && t - j.desconectadoDesde >= p.desconexionMs };
         if (j.id === yo) Object.assign(v, { saldo: j.saldo, libre: R.saldoLibre(j, precio), equity: precio ? R.r2(R.equity(j, precio)) : j.saldo,
           posiciones: j.posiciones.map(s => ({ id: s.id, dir: s.dir, pct: s.pct, margen: s.margen, entrada: s.entrada, algo: s.algo, pnl: precio ? R.r2(R.pnl(s, precio)) : 0 })),
@@ -224,12 +266,21 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
       .sort((a, b) => b.t0 - a.t0).slice(0, 4).map(p => vistaPartida(p, u.id, t));
     return { tipo: 'estado', t, usuario: { alias: u.alias, pais: u.pais, saldo: u.saldo, disponible: disponible(u), stats: u.stats,
       enCola: S.cola.filter(c => c.id === u.id).length, hoy: { partidas: d.partidas, advertencia: d.pendiente } },
-      partidas: recientes, cola: new Set(S.cola.map(c => c.id)).size, duracionMin: S.cfg.duracionMin };
+      partidas: recientes, cola: new Set(S.cola.map(c => c.id)).size, duracionMin: S.cfg.duracionMin, esperaBotS: bots ? Math.round(ESPERA_TERCERO_MS / 1000) : null };
   }
   function ranking() {
     return Object.values(S.usuarios).filter(u => u.stats.jugadas > 0)
-      .map(u => ({ alias: u.alias, jugadas: u.stats.jugadas, ganadas: u.stats.ganadas, neto: u.stats.neto, mejor: u.stats.mejor }))
+      .map(u => ({ alias: u.alias, bot: !!u.bot, jugadas: u.stats.jugadas, ganadas: u.stats.ganadas, neto: u.stats.neto, mejor: u.stats.mejor }))
       .sort((a, b) => b.ganadas - a.ganadas || b.neto - a.neto).slice(0, 50);
+  }
+  // Lo que ganaron o perdieron los bots en total: saldo actual menos todo lo que se les recargó.
+  function netoBots(saldos) {
+    let recargado = 0, saldo = 0;
+    for (const u of Object.values(S.usuarios)) if (u.bot) saldo += -(saldos['pasivo:custodia:' + u.id] || 0);
+    // Las inscripciones de bots en partidas en curso todavía son suyas (están en juego, no perdidas).
+    for (const p of Object.values(S.partidas)) if (p.estado === 'en_curso') for (const j of p.jugadores) if (S.usuarios[j.id] && S.usuarios[j.id].bot) saldo += cfg.INSCRIPCION;
+    for (const a of S.libro) if (/^(Saldo|Recarga) de bots/.test(a.concepto)) recargado += a.lineas[0].debe || 0;
+    return R.r2(saldo - recargado);
   }
   function resumenAdmin() {
     const saldos = R.saldosCuentas(S.libro);
@@ -242,7 +293,7 @@ function crearServidor({ modoPrecios = process.env.FEED || 'real', ahora = () =>
     return { version: VERSION, usuarios: Object.keys(S.usuarios).length, partidas: porEstado, cola: S.cola.length,
       cuadre: { activo: R.r2(activo), pasivos: R.r2(pasivos), ingresos: R.r2(ingresos), cuadra: Math.abs(activo - pasivos - ingresos) < 0.001, descuadres },
       ingresos: R.reporteIngresos(S.libro), advertencias: S.advertencias.slice(-50), precios: precios.estado(), duracionMin: S.cfg.duracionMin,
-      asientos: S.libro.slice(-30) };
+      asientos: S.libro.slice(-30), bots: bots ? { ...bots.resumen(), resultadoNetoUSD: netoBots(saldos) } : null };
   }
 
   // ---- HTTP ----

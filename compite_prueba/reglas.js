@@ -248,7 +248,7 @@ function asiento(libro, t, concepto, lineas, meta = {}) {
   return a;
 }
 
-function origenDe(pais) { return pais === 'CO' ? 'nacional' : 'internacional'; }
+function origenDe(pais) { return pais === 'BOT' ? 'bots' : pais === 'CO' ? 'nacional' : 'internacional'; }
 
 // Reparte el ingreso de una partida entre sus jugadores por partes iguales (cada uno puso 5 USD).
 function asientosResultado(libro, t, p, res, paisDe) {
@@ -268,7 +268,7 @@ function asientosResultado(libro, t, p, res, paisDe) {
 }
 
 function reporteIngresos(libro, desde = 0, hasta = Infinity) {
-  const r = { nacional: {}, internacional: {}, porPais: {}, porUsuario: {}, total: 0 };
+  const r = { nacional: {}, internacional: {}, bots: {}, porPais: {}, porUsuario: {}, total: 0, totalPersonas: 0 };
   for (const a of libro) {
     if (a.t < desde || a.t >= hasta) continue;
     for (const l of a.lineas) {
@@ -278,6 +278,7 @@ function reporteIngresos(libro, desde = 0, hasta = Infinity) {
       r.porPais[l.pais] = r2((r.porPais[l.pais] || 0) + l.haber);
       r.porUsuario[l.usuario] = r2((r.porUsuario[l.usuario] || 0) + l.haber);
       r.total = r2(r.total + l.haber);
+      if (l.origen !== 'bots') r.totalPersonas = r2(r.totalPersonas + l.haber);
     }
   }
   return r;

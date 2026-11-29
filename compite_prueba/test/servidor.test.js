@@ -29,7 +29,7 @@ async function abrirSSE(port, token) {
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const s = crearServidor({ modoPrecios: 'manual', ahora: () => T, log: () => {}, archivo, adminKey: 'clave-test' });
+  const s = crearServidor({ modoPrecios: 'manual', ahora: () => T, log: () => {}, archivo, adminKey: 'clave-test', nBots: 0 });
   const port = await s.iniciar(0);
   const empujar = () => { for (const a of ['BTC', 'ORO']) s.precios.tick(a, precio[a], T, 'test'); };
   // 40 minutos de historia en tendencia alcista para el algoritmo
@@ -43,6 +43,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   eq('alias corto', (await P('registro', { alias: 'A', pais: 'CO', mayor18: true })).j.error, 'El alias va de 3 a 16 letras, números o _');
   const tk = {};
   for (const [a, p] of [['Ana', 'CO'], ['Beto', 'VE'], ['Caro', 'CO'], ['Dani', 'US'], ['Eli', 'CO']]) tk[a] = (await P('registro', { alias: a, pais: p, mayor18: true })).j.token;
+  eq('alias bot_ reservado', (await P('registro', { alias: 'bot_Falso', pais: 'CO', mayor18: true })).j.error, 'Los alias que empiezan con bot_ son de los bots de práctica');
   eq('alias repetido', (await P('registro', { alias: 'ana', pais: 'CO', mayor18: true })).j.error, 'Ese alias ya existe');
   eq('sesion invalida', (await P('buscar', {}, 'xxx')).status, 401);
 
@@ -119,7 +120,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 
   // Ranking público solo con alias
   const rk = await pedir(port, 'GET', '/api/ranking');
-  eq('ranking alias', rk.j.every(x => Object.keys(x).join() === 'alias,jugadas,ganadas,neto,mejor'), true);
+  eq('ranking solo alias (sin nombre, correo ni país)', rk.j.every(x => Object.keys(x).join() === 'alias,bot,jugadas,ganadas,neto,mejor'), true);
 
   // Advertencia al tercer partido perdido del día (Eli pierde 3 sin operar)
   for (let k = 0; k < 2; k++) {
@@ -179,7 +180,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   eq('hay una viva', !!viva, true);
   const saldoAntes = s.S.usuarios[viva.jugadores[0].id].saldo;
   s.parar();
-  const s2 = crearServidor({ modoPrecios: 'manual', ahora: () => T, log: () => {}, archivo, adminKey: 'clave-test' });
+  const s2 = crearServidor({ modoPrecios: 'manual', ahora: () => T, log: () => {}, archivo, adminKey: 'clave-test', nBots: 0 });
   eq('anulada tras reinicio', s2.S.partidas[viva.id].estado, 'anulada');
   eq('devuelta', s2.S.usuarios[viva.jugadores[0].id].saldo, saldoAntes + 5);
   eq('cuadra tras reinicio', s2.resumenAdmin().cuadre.cuadra, true);

@@ -79,6 +79,7 @@ td.n,th.n{text-align:right}
       <div class="row"><button class="big buy" id="bBuscar">Buscar partida · 5 USD de prueba</button><button id="bCancelar" class="hide">Dejar de esperar</button></div>
       <p id="lobErr" class="neg" aria-live="polite"></p>
       <p class="dim">Partidas de <span id="dur">30</span> minutos entre 2 o 3 personas. Todos arrancan con 1.000 USD ficticios. Gana quien más haga crecer su saldo en %.</p>
+      <p class="dim" id="avisoBot">Si esperas solo más de <span id="espBot">15</span> segundos, juegas contra uno de nuestros bots de práctica; siempre aparece marcado "(bot)".</p>
       <p class="dim">Si te desconectas más de <span id="descMin">5 minutos</span>, nuestro algoritmo analizará y operará por ti. Si ganas así, se descuenta el 50 % de tu ganancia.</p>
     </div>
     <div class="card"><h2>Mis partidas</h2><div id="misPartidas" class="dim">Aún no tienes partidas.</div></div>
@@ -134,7 +135,8 @@ let est = null, vista = 'lobby', pidVista = null, tf = 1, pct = 50, vistos = new
 const setHTML = (el, h) => { if (el._h !== h) { el.innerHTML = h; el._h = h; } };   // no rehace lo que no cambió
 const ahoraSrv = () => Date.now() + desfase;
 const velas = { BTC: [], ORO: [] }, ultimo = {};
-let fuenteDirecta = null, ultimoDirecto = 0;
+// Precio directo por activo: BTC de Coinbase; oro (PAXG) de Kraken con cada cambio de compra/venta. Igual que el servidor.
+const fuenteDirecta = {}, ultimoDirecto = {}, ultimoPrincipal = {};
 
 async function api(r, b) {
   let res;
@@ -152,24 +154,33 @@ function tick(a, p, t, f) {
   const m = Math.floor(t / 60e3) * 60e3, v = velas[a], u = v[v.length - 1];
   if (u && u.t === m) { u.h = Math.max(u.h, p); u.l = Math.min(u.l, p); u.c = p; }
   else if (!u || m > u.t) { v.push({ t: m, o: p, h: p, l: p, c: p }); if (v.length > 600) v.shift(); }
-  if (f) { fuenteDirecta = f; ultimoDirecto = Date.now(); }
+  if (f) { fuenteDirecta[a] = f; ultimoDirecto[a] = Date.now(); }
 }
-let ws = null, intento = 0;
-function conectarDirecto() {
-  const usarKraken = intento % 2 === 1; intento++;
-  try { ws && ws.close(); } catch (e) {}
-  try { ws = new WebSocket(usarKraken ? 'wss://ws.kraken.com/v2' : 'wss://ws-feed.exchange.coinbase.com'); } catch (e) { return setTimeout(conectarDirecto, 3000); }
-  const nombre = usarKraken ? 'Kraken' : 'Coinbase';
-  ws.onopen = () => ws.send(JSON.stringify(usarKraken ? { method: 'subscribe', params: { channel: 'ticker', symbol: ['BTC/USD', 'PAXG/USD'] } }
+const PRINCIPAL = { BTC: 'Coinbase', ORO: 'Kraken' };
+const sockets = {}, ultimoMsg = {};
+function conectarDirecto(nombre) {
+  const kr = nombre === 'Kraken';
+  try { sockets[nombre] && sockets[nombre].close(); } catch (e) {}
+  let w;
+  try { w = new WebSocket(kr ? 'wss://ws.kraken.com/v2' : 'wss://ws-feed.exchange.coinbase.com'); } catch (e) { return setTimeout(() => conectarDirecto(nombre), 3000); }
+  sockets[nombre] = w; ultimoMsg[nombre] = Date.now();
+  w.onopen = () => w.send(JSON.stringify(kr ? { method: 'subscribe', params: { channel: 'ticker', symbol: ['PAXG/USD', 'BTC/USD'], event_trigger: 'bbo' } }
     : { type: 'subscribe', product_ids: ['BTC-USD', 'PAXG-USD'], channels: ['ticker'] }));
-  ws.onmessage = ev => {
+  w.onmessage = ev => {
+    ultimoMsg[nombre] = Date.now();
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (!usarKraken && m.type === 'ticker') { const a = m.product_id === 'BTC-USD' ? 'BTC' : m.product_id === 'PAXG-USD' ? 'ORO' : null; if (a) tick(a, +m.price, Date.parse(m.time) || ahoraSrv(), nombre); }
-    if (usarKraken && m.channel === 'ticker' && Array.isArray(m.data)) for (const d of m.data) { const a = d.symbol === 'BTC/USD' ? 'BTC' : d.symbol === 'PAXG/USD' ? 'ORO' : null; if (a) tick(a, +d.last, ahoraSrv(), nombre); }
+    // Solo cuenta la fuente principal de cada activo; la otra solo si la principal calla 15 s.
+    const usar = (a, p) => { if (!a || !(p > 0)) return false; if (PRINCIPAL[a] === nombre) { ultimoPrincipal[a] = Date.now(); return true; } return Date.now() - (ultimoPrincipal[a] || 0) > 15e3; };
+    if (!kr && m.type === 'ticker') { const a = m.product_id === 'BTC-USD' ? 'BTC' : m.product_id === 'PAXG-USD' ? 'ORO' : null; if (usar(a, +m.price)) tick(a, +m.price, Date.parse(m.time) || ahoraSrv(), nombre); }
+    if (kr && m.channel === 'ticker' && Array.isArray(m.data)) for (const d of m.data) {
+      const a = d.symbol === 'BTC/USD' ? 'BTC' : d.symbol === 'PAXG/USD' ? 'ORO' : null;
+      const p = +d.bid > 0 && +d.ask > 0 ? (+d.bid + +d.ask) / 2 : +d.last;
+      if (usar(a, p)) tick(a, p, ahoraSrv(), nombre);
+    }
   };
-  ws.onclose = () => setTimeout(conectarDirecto, 2000);
+  w.onclose = () => { if (sockets[nombre] === w) setTimeout(() => conectarDirecto(nombre), 2000); };
 }
-setInterval(() => { if (ws && ws.readyState === 1 && Date.now() - ultimoDirecto > 12e3) { try { ws.close(); } catch (e) {} } }, 4000);
+setInterval(() => { for (const n of ['Coinbase', 'Kraken']) { const w = sockets[n]; if (w && w.readyState === 1 && Date.now() - (ultimoMsg[n] || 0) > 20e3) { try { w.close(); } catch (e) {} } } }, 5000);
 
 async function cargarHistoria(a) {
   try { const v = await (await fetch('/api/velas?activo=' + a)).json(); if (Array.isArray(v) && v.length) { const viejas = velas[a].filter(x => x.t > v[v.length - 1].t); velas[a] = v.concat(viejas); } } catch (e) {}
@@ -189,7 +200,7 @@ async function conectarEventos() {
   es.onerror = () => { if (es) es.close(); es = null; reintentar(); };
   es.onmessage = ev => {
     const m = JSON.parse(ev.data);
-    if (m.tipo === 'precio') { for (const [a, x] of Object.entries(m.precios)) if (x && Date.now() - ultimoDirecto > 5e3) tick(a, x.p, x.t, null); }
+    if (m.tipo === 'precio') { for (const [a, x] of Object.entries(m.precios)) if (x && Date.now() - (ultimoDirecto[a] || 0) > 5e3) tick(a, x.p, x.t, null); }
     if (m.tipo === 'estado') { desfase = m.t - Date.now(); est = m; pintar(); }
   };
 }
@@ -253,6 +264,8 @@ function pintar() {
   $('saldo').textContent = usd(u.disponible);
   $('hoy').textContent = u.hoy.partidas + ' de 100 partidas';
   $('dur').textContent = est.duracionMin;
+  if (est.esperaBotS) $('espBot').textContent = est.esperaBotS;
+  $('avisoBot').classList.toggle('hide', !est.esperaBotS);
   $('cola').textContent = u.enCola ? 'Buscando rival… (' + est.cola + ' esperando)' : est.cola ? est.cola + ' persona(s) esperando partida' : '';
   $('cola').classList.toggle('pulse', !!u.enCola);
   $('bCancelar').classList.toggle('hide', !u.enCola);
@@ -283,9 +296,9 @@ function pintarVivo() {
   const rest = Math.max(0, p.tFin - ahoraSrv());
   $('reloj').textContent = p.estado === 'en_curso' ? String(Math.floor(rest / 60e3)).padStart(2, '0') + ':' + String(Math.floor(rest / 1000) % 60).padStart(2, '0') : 'Terminó';
   $('equity').textContent = usd(yo.equity);
-  setHTML($('marcador'), [...p.jugadores].sort((a, b) => b.crecimiento - a.crecimiento).map(j => '<div class="jug' + (j.yo ? ' yo' : '') + '"><span>' + esc(j.alias) + (j.yo ? ' (tú)' : '') + (j.algoritmo ? ' · algoritmo' : '') + (j.perdio ? ' · Perdió' : '') + '</span><span class="num ' + (j.crecimiento > 0 ? 'pos' : j.crecimiento < 0 ? 'neg' : '') + '">' + (j.crecimiento > 0 ? '+' : '') + j.crecimiento.toFixed(2) + ' % · ' + j.ops + ' op</span></div>').join(''));
-  const fresco = Date.now() - ultimoDirecto < 5e3;
-  $('fuente').textContent = fresco ? 'Precio directo: ' + fuenteDirecta : 'Precio por el servidor (respaldo)';
+  setHTML($('marcador'), [...p.jugadores].sort((a, b) => b.crecimiento - a.crecimiento).map(j => '<div class="jug' + (j.yo ? ' yo' : '') + '"><span>' + esc(j.alias) + (j.yo ? ' (tú)' : '') + (j.bot ? ' (bot)' : '') + (j.algoritmo ? ' · algoritmo' : '') + (j.perdio ? ' · Perdió' : '') + '</span><span class="num ' + (j.crecimiento > 0 ? 'pos' : j.crecimiento < 0 ? 'neg' : '') + '">' + (j.crecimiento > 0 ? '+' : '') + j.crecimiento.toFixed(2) + ' % · ' + j.ops + ' op</span></div>').join(''));
+  const fresco = Date.now() - (ultimoDirecto[p.activo] || 0) < 5e3;
+  $('fuente').textContent = fresco ? 'Precio directo: ' + fuenteDirecta[p.activo] : 'Precio por el servidor (respaldo)';
   $('nOps').textContent = yo.historial.length + yo.posiciones.length;
   $('libre').textContent = 'Libre: ' + usd(yo.libre);
   $('bCompra').textContent = 'Comprar ' + NOMBRE[p.activo]; $('bVenta').textContent = 'Vender ' + NOMBRE[p.activo];
@@ -308,12 +321,12 @@ function resultado(p) {
   const gane = yo.pago > 0 && r.ganador && r.orden[0] && r.orden[0].alias === yo.alias;
   $('resT').textContent = r.caso === 'nadie_opero' ? 'Nadie operó' : gane ? 'Ganaste' : 'Perdiste esta partida';
   $('resP').textContent = 'Recibes ' + usd(yo.pago || 0) + ' de prueba.' + (r.caso.includes('todos_negativos') ? ' Todos terminaron en negativo: el premio baja.' : '') + (r.caso.includes('algoritmo') && gane ? ' Ganó nuestro algoritmo por ti: se descuenta el 50 % de la ganancia.' : '');
-  $('resTab').innerHTML = r.orden.map((o, i) => '<tr><td>' + (i + 1) + '. ' + esc(o.alias) + (o.perdio ? ' · Perdió' : '') + '</td><td class="n num">' + (o.crecimiento > 0 ? '+' : '') + o.crecimiento.toFixed(2) + ' %</td></tr>').join('');
+  $('resTab').innerHTML = r.orden.map((o, i) => '<tr><td>' + (i + 1) + '. ' + esc(o.alias) + ((p.jugadores.find(j => j.alias === o.alias) || {}).bot ? ' (bot)' : '') + (o.perdio ? ' · Perdió' : '') + '</td><td class="n num">' + (o.crecimiento > 0 ? '+' : '') + o.crecimiento.toFixed(2) + ' %</td></tr>').join('');
   $('bResOk').focus();
 }
 async function rank() {
   try { const r = await (await fetch('/api/ranking')).json();
-    setHTML($('rank'), r.length ? r.map(x => '<tr><td>' + esc(x.alias) + '</td><td class="n num">' + x.ganadas + '</td><td class="n num">' + x.jugadas + '</td><td class="n num">' + x.neto.toFixed(2) + '</td><td class="n num">' + (x.mejor === null ? '—' : x.mejor.toFixed(2)) + '</td></tr>').join('') : '<tr><td colspan="5" class="dim">Todavía no hay partidas terminadas.</td></tr>');
+    setHTML($('rank'), r.length ? r.map(x => '<tr><td>' + esc(x.alias) + (x.bot ? ' (bot)' : '') + '</td><td class="n num">' + x.ganadas + '</td><td class="n num">' + x.jugadas + '</td><td class="n num">' + x.neto.toFixed(2) + '</td><td class="n num">' + (x.mejor === null ? '—' : x.mejor.toFixed(2)) + '</td></tr>').join('') : '<tr><td colspan="5" class="dim">Todavía no hay partidas terminadas.</td></tr>');
   } catch (e) {}
 }
 
@@ -357,7 +370,7 @@ document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => adm('duraci
 addEventListener('hashchange', mostrar);
 
 mostrar(); rank(); setInterval(rank, 30e3);
-conectarDirecto(); cargarHistoria('BTC'); cargarHistoria('ORO');
+conectarDirecto('Coinbase'); conectarDirecto('Kraken'); cargarHistoria('BTC'); cargarHistoria('ORO');
 if (token) conectarEventos();
 }
 </script>

@@ -26,7 +26,7 @@ function pedir(port, ruta, cuerpo, tok) {
 }
 
 (async () => {
-  const s = crearServidor({ modoPrecios: 'sim', ahora, log: () => {}, archivo, adminKey: 'k', frescoMs: 5e3 * VELOC });
+  const s = crearServidor({ modoPrecios: 'sim', ahora, log: () => {}, archivo, adminKey: 'k', frescoMs: 5e3 * VELOC, nBots: 0 });
   const port = await s.iniciar(0);
   const bots = [];
   const paises = ['CO', 'CO', 'VE', 'US', 'CO', 'EC', 'VE', 'MX'];

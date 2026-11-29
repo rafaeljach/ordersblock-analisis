@@ -12,11 +12,11 @@ PUERTO=8095
 command -v node >/dev/null || { echo "Falta Node.js 22 o superior. No instalo nada: avisa a Claude."; exit 1; }
 MAYOR=$(node -p 'process.versions.node.split(".")[0]')
 [ "$MAYOR" -ge 22 ] || { echo "Node $(node -v) es viejo; hace falta 22 o superior. No instalo nada: avisa a Claude."; exit 1; }
-if command -v ss >/dev/null && ss -ltn | grep -q ":$PUERTO "; then echo "El puerto $PUERTO ya está ocupado. No instalo nada."; exit 1; fi
+if ! systemctl is-active --quiet compite-prueba && command -v ss >/dev/null && ss -ltn | grep -q ":$PUERTO "; then echo "El puerto $PUERTO ya está ocupado por otro programa. No instalo nada."; exit 1; fi
 
 id compite >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin compite
 mkdir -p "$DESTINO" "$DATOS"
-cp "$ORIGEN"/reglas.js "$ORIGEN"/precios.js "$ORIGEN"/server.js "$DESTINO"/
+cp "$ORIGEN"/reglas.js "$ORIGEN"/precios.js "$ORIGEN"/bots.js "$ORIGEN"/server.js "$DESTINO"/
 mkdir -p "$DESTINO/public" && cp "$ORIGEN"/public/index.html "$DESTINO/public/"
 chown -R root:root "$DESTINO"; chown -R compite:compite "$DATOS"; chmod 700 "$DATOS"
 
@@ -58,7 +58,8 @@ WantedBy=multi-user.target
 UNIT
 
 systemctl daemon-reload
-systemctl enable --now compite-prueba
+systemctl enable compite-prueba
+systemctl restart compite-prueba   # en una actualización, carga la versión nueva
 sleep 20
 echo "--- Estado ---"
 systemctl --no-pager --lines=8 status compite-prueba || true
