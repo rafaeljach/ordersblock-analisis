@@ -21,8 +21,14 @@ mkdir -p "$DESTINO/public" && cp "$ORIGEN"/public/index.html "$DESTINO/public/"
 chown -R root:root "$DESTINO"; chown -R compite:compite "$DATOS"; chmod 700 "$DATOS"
 
 if [ ! -f /etc/compite_prueba.env ]; then
-  read -rsp "Escribe la clave de administrador de la prueba (no se muestra): " CLAVE; echo
-  [ ${#CLAVE} -ge 12 ] || { echo "La clave debe tener al menos 12 caracteres"; exit 1; }
+  if [ -t 0 ]; then
+    read -rsp "Escribe la clave de administrador de la prueba (no se muestra): " CLAVE; echo
+    [ ${#CLAVE} -ge 12 ] || { echo "La clave debe tener al menos 12 caracteres"; exit 1; }
+  else
+    # Sin teclado (p. ej. lo corre Claude Code): clave al azar que NO se muestra en pantalla.
+    CLAVE=$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | head -c 24)
+    echo "Clave de administrador generada al azar y guardada en /etc/compite_prueba.env (solo root la puede leer). No se muestra aquí."
+  fi
   umask 077
   printf 'ADMIN_KEY=%s\nPORT=%s\nHOST=127.0.0.1\nDATA=%s/datos.json\nFEED=real\n' "$CLAVE" "$PUERTO" "$DATOS" > /etc/compite_prueba.env
 fi
