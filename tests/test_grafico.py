@@ -32,6 +32,7 @@ with TestClient(api.app) as c:
     chk("3. GET no existe (solo POST)", c.get("/grafico-plan", headers=H).status_code == 405)
     chk("4. Cuerpo que no es JSON: 400", c.post("/grafico-plan", content=b"{no", headers=H).status_code == 400)
     chk("5. Cuerpo enorme: 413", c.post("/grafico-plan", content=b"[" + b"1," * 70000 + b"1]", headers=H).status_code == 413)
+    chk("5b. JSON anidado a lo bestia: 400, no 500", c.post("/grafico-plan", content=b"[" * 50000 + b"]" * 50000, headers=H).status_code in (400, 413))
     malos = []
     for cambio in ({"dir": 2}, {"tf": 5}, {"modo": "x"}, {"e1": -1}, {"sl": "nan"}, {"caso": "a b<"}, {"h4": [[1, 2, 0.5, 1.5]] * 5},
                    {"h1": [[1, 0.9, 1.2, 1]] * 30}, {"m15": [[1, 2, 0.5]] * 30}, {"m15": [[1, 2, 0.5, 1.5]] * 201}):
@@ -64,5 +65,7 @@ with TestClient(api.app) as c:
         r = c.post("/grafico-plan", content=json.dumps(REF["plan"]), headers=H)
         chk("7. Sin matplotlib " + grafico.MATPLOTLIB + " (aqui: " + str(version) + "): responde 503 y no dibuja distinto",
             r.status_code == 503 and grafico.MATPLOTLIB in r.json().get("error", ""), r.status_code)
+        # el despliegue NO debe pasar con el dibujo muerto: sin el, el analizador queda en ESPERAR para todos
+        chk("8. Este servidor no puede dibujar como la simulacion (hace falta Python 3.11 o mas con matplotlib " + grafico.MATPLOTLIB + "): no se despliega", False)
 
 print("\nTODO OK" if ok else "\nHAY FALLAS"); sys.exit(0 if ok else 1)

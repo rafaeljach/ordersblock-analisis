@@ -48,6 +48,7 @@ from starlette.routing import Route
 import dxy
 import escaner
 import grafico
+import oro_historia
 import sensor
 import memoria
 import noticias
@@ -293,12 +294,17 @@ async def grafico_plan_ruta(request: Request):
         return _error_clave()
     if not _limite_ok(_cliente(request)):
         return _error(429, f"Máximo {LIMITE_POR_MINUTO} consultas por minuto.")
+    try:
+        if int(request.headers.get("content-length") or 0) > MAX_CUERPO_GRAFICO:
+            return _error(413, "Cuerpo demasiado grande.")
+    except ValueError:
+        return _error(400, "Content-Length invalido.")
     cuerpo = await request.body()
     if len(cuerpo) > MAX_CUERPO_GRAFICO:
         return _error(413, "Cuerpo demasiado grande.")
     try:
         datos = json.loads(cuerpo)
-    except ValueError:
+    except (ValueError, RecursionError):
         return _error(400, "El cuerpo no es JSON.")
     async with _semaforo:
         try:
@@ -313,6 +319,29 @@ async def grafico_plan_ruta(request: Request):
         except Exception as e:
             logger.exception("Fallo en /grafico-plan")
             return _error(500, f"Error interno ({type(e).__name__}).")
+
+
+async def historia_oro_ruta(request: Request):
+    """v139 · Historia del perpetuo XAUUSDT de Bybit (15M o 1H, 1 a 4 paginas de 1000 velas) para el Worker, que desde
+    Cloudflare suele tener Bybit bloqueado por pais. Solo con clave."""
+    if not _autorizado(request):
+        return _error_clave()
+    if not _limite_ok(_cliente(request)):
+        return _error(429, f"Máximo {LIMITE_POR_MINUTO} consultas por minuto.")
+    tf = str(request.query_params.get("tf", ""))
+    try:
+        paginas = int(request.query_params.get("paginas", "1"))
+    except ValueError:
+        return _error(400, "paginas debe ser un numero")
+    if tf not in oro_historia.INTERVALOS or not 1 <= paginas <= 4:
+        return _error(400, "tf debe ser 15 o 60 y paginas de 1 a 4")
+    try:
+        datos = await asyncio.wait_for(asyncio.to_thread(oro_historia.historia, tf, paginas), timeout=60)
+        return JSONResponse({"ok": True, "datos": datos})
+    except oro_historia.ErrorHistoria as e:
+        return _error(502, str(e))
+    except asyncio.TimeoutError:
+        return _error(504, "Bybit tardó demasiado.")
 
 
 async def sensor_ruta(request: Request):
@@ -498,6 +527,7 @@ app = Starlette(
         Route("/tasa/{moneda}", tasa_ruta),
         Route("/sensor", sensor_ruta),
         Route("/grafico-plan", grafico_plan_ruta, methods=["POST"]),   # v139 · solo el Worker (con clave)
+        Route("/historia-oro", historia_oro_ruta),   # v139 · solo el Worker (con clave)
     ],
     middleware=[Middleware(CORSMiddleware, allow_origins=ORIGENES, allow_methods=["GET"],
                            allow_headers=["X-API-Key", "X-Usuario"])],
