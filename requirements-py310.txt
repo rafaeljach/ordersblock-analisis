@@ -1,4 +1,6 @@
 # Versiones fijadas el 2026-10-30 para Python 3.10 (starlette 1.8+ exige 3.11). pip-audit: 0 vulnerabilidades. Directas:
+# v139: el grafico del plan para la IA revisora (/grafico-plan) necesita matplotlib 3.11.2, que pide Python 3.11 o mas.
+# Con este archivo (Python 3.10) no se instala: la ruta responde 503 y el Worker no ofrece planes revisados.
 numpy==2.1.3
 # Traductor local de noticias (modelos de Argos sobre CTranslate2; sin torch)
 ctranslate2==4.6.2

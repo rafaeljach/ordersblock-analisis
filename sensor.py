@@ -319,12 +319,13 @@ def _anotar(c, fuente, ok: bool, error: str = None, ahora: float = None, llamada
         logger.warning(f"sensor: {fuente} fallo 5 veces seguidas, pausa de 15 min ({error})")
 
 
-def salud(ruta: str = None) -> dict:
+def salud(ruta: str = None, ahora: float = None) -> dict:
+    """ahora: solo para las pruebas (por defecto, la hora real)."""
     out = {}
     if not os.path.exists(ruta or RUTA_DB):
         return out                                   # apagado y sin base: no se crea una vacia
     try:
-        ahora = time.time()
+        ahora = ahora or time.time()
         with conectar(ruta) as c:
             for r in c.execute("SELECT fuente, ultimo_ok, ultimo_error, error_ts, pausado_hasta, llamadas, errores FROM salud"):
                 out[r["fuente"]] = {"ultimo_ok": r["ultimo_ok"], "ultimo_error": r["ultimo_error"], "error_ts": r["error_ts"], "pausado_hasta": r["pausado_hasta"],

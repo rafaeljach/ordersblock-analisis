@@ -31,6 +31,7 @@ Arranque:  uvicorn api:app --host 127.0.0.1 --port 8091 --workers 1
 import asyncio
 import contextlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -46,6 +47,7 @@ from starlette.routing import Route
 
 import dxy
 import escaner
+import grafico
 import sensor
 import memoria
 import noticias
@@ -281,6 +283,38 @@ async def noticias_ruta(request: Request):
     return JSONResponse({"ok": True, "datos": datos}, headers={"Cache-Control": "public, max-age=15"})
 
 
+MAX_CUERPO_GRAFICO = 120_000
+
+
+async def grafico_plan_ruta(request: Request):
+    """v139 · Dibuja el grafico del plan del modelo para la IA revisora del Worker (POST, JSON). Devuelve el PNG en base64.
+    Mismo dibujo que la simulacion a ciegas con que se midio la revision: ver grafico.py."""
+    if not _autorizado(request):
+        return _error_clave()
+    if not _limite_ok(_cliente(request)):
+        return _error(429, f"Máximo {LIMITE_POR_MINUTO} consultas por minuto.")
+    cuerpo = await request.body()
+    if len(cuerpo) > MAX_CUERPO_GRAFICO:
+        return _error(413, "Cuerpo demasiado grande.")
+    try:
+        datos = json.loads(cuerpo)
+    except ValueError:
+        return _error(400, "El cuerpo no es JSON.")
+    async with _semaforo:
+        try:
+            r = await asyncio.wait_for(asyncio.to_thread(grafico.grafico_plan, datos), timeout=30)
+            return JSONResponse({"ok": True, "datos": r})
+        except grafico.ErrorGrafico as e:
+            return _error(400, str(e))
+        except grafico.DibujoNoDisponible as e:
+            return _error(503, "Dibujo no disponible: " + str(e))
+        except asyncio.TimeoutError:
+            return _error(504, "El dibujo tardó demasiado.")
+        except Exception as e:
+            logger.exception("Fallo en /grafico-plan")
+            return _error(500, f"Error interno ({type(e).__name__}).")
+
+
 async def sensor_ruta(request: Request):
     """v119 · Mapa de calor de rumores y noticias para un activo (lo lee el Worker, una vez por pasada). Con clave.
     Si el sensor esta apagado responde {"activo": false} en vez de un error. Nunca espera al hilo del sensor ni a la red."""
@@ -463,6 +497,7 @@ app = Starlette(
         Route("/noticias/estado", noticias_estado_ruta),
         Route("/tasa/{moneda}", tasa_ruta),
         Route("/sensor", sensor_ruta),
+        Route("/grafico-plan", grafico_plan_ruta, methods=["POST"]),   # v139 · solo el Worker (con clave)
     ],
     middleware=[Middleware(CORSMiddleware, allow_origins=ORIGENES, allow_methods=["GET"],
                            allow_headers=["X-API-Key", "X-Usuario"])],

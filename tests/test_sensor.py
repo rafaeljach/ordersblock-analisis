@@ -60,7 +60,7 @@ for nombre, g in casos.items():
     res[nombre] = h.get("polymarket")
 chk("5. Respuesta vacia: ok sin senales; 429, 500, JSON roto, lenta y objeto: error anotado (el ciclo no se cae)",
     res["vacia"] == "ok" and all(str(res[k]).startswith("error") for k in ("429", "500", "rota", "lenta", "objeto")), res)
-sal = sensor.salud(ruta)
+sal = sensor.salud(ruta, ahora=T0 + 10)   # con la hora de la prueba (antes dependia del reloj real y fallaba desde el 25 nov 2026)
 chk("6. La salud guarda el ultimo error de cada fuente y sus errores de 24 h", sal.get("polymarket", {}).get("errores_24h", 0) >= 5 and sal["polymarket"]["ultimo_error"], sal.get("polymarket"))
 chk("7. Tras 5 fallos seguidos la fuente se pausa 15 minutos", (sal["polymarket"]["pausado_hasta"] or 0) >= T0 + 10 + 899, sal["polymarket"])
 sensor._ultima.clear()
@@ -228,7 +228,7 @@ def kal(u, **k):
 with sensor.conectar(ruta) as c:
     sensor._llamadas.clear(); sensor._ultima.clear()
 sensor.ciclo(get=kal, post=None, ahora=T0, ruta=ruta, dormir=lambda s: None)
-sal = sensor.salud(ruta).get("kalshi", {})
+sal = sensor.salud(ruta, ahora=T0 + 10).get("kalshi", {})   # con la hora de la prueba
 with sensor.conectar(ruta) as c:
     lk = c.execute("SELECT valor FROM lecturas WHERE fuente = 'kalshi'").fetchall()
 chk("35. Kalshi: items basura no tumban la fuente, el precio en dolares se lee (0.41) y las series que fallan quedan en salud como parcial", [x["valor"] for x in lk] == [0.41] and "parcial" in str(sal.get("ultimo_error")) and sal.get("errores_24h", 0) >= 1, (sal, [dict(x) for x in lk]))
